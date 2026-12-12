@@ -21,25 +21,14 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private var window: PanelWindow?
     private var layout: PanelLayoutState?
 
-    /// The window beside the panel that shows the hovered module's detail.
+    /// The window beside the panel that shows the clicked module's detail.
     private var detailWindow: PanelWindow?
-    /// The row the pointer is over, with its frame in the panel.
-    private var hoveredRow: (module: PanelModule, frame: CGRect)?
-    /// The frame of the row whose detail is showing, which the detail lines up with.
+    /// The frame of the card whose detail is showing, which the detail lines up with.
     private var detailRowFrame: CGRect?
-    private var isPointerInDetail = false
-    /// The pointer's last position over a row, for telling a move towards the detail
-    /// from a move onto another row.
-    private var previousPointer: NSPoint?
-    private var settleTask: Task<Void, Never>?
     private var hasPendingDetailResize = false
     /// Set while the detail is ordered out, so the key status it gives up on the way
     /// is not read as the user leaving the panel.
     private var isClosingDetail = false
-
-    /// How long the detail holds before following the pointer elsewhere: long enough
-    /// to cut across other rows on the way to it, short enough to read as a response.
-    private static let detailGrace: Duration = .milliseconds(300)
 
     /// Every `NSEvent` monitor and notification observer this controller owns, in one
     /// place. Two collections, one lifetime: they are installed together when the
@@ -149,8 +138,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // even if this is called on a path where the panel was already hidden.
         removeDismissMonitors()
         hideDetail()
-        hoveredRow = nil
-        previousPointer = nil
         // Edit mode is a moment's arranging, not a state the panel reopens in.
         layout?.isEditing = false
         guard let window, isVisible else { return }
@@ -213,14 +200,16 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private func existingOrNewWindow() -> PanelWindow {
         if let window { return window }
         let layout = PanelLayoutState()
-        layout.rowHover = { [weak self] module, frame in
-            self?.rowHover(module, frame: frame)
+        layout.toggleDetail = { [weak self] module, frame in
+            self?.toggleDetail(module, frame: frame)
         }
-        layout.detailHover = { [weak self] hovering in
-            self?.detailHover(hovering)
+        layout.closeDetail = { [weak self] in
+            self?.hideDetail()
+        }
+        layout.dismissPanel = { [weak self] in
+            self?.hide()
         }
         layout.onBeginEditing = { [weak self] in
-            self?.hoveredRow = nil
             self?.hideDetail()
         }
         let root = PanelRootView(engine: engine, settings: settings, layout: layout, updater: updater)
@@ -238,7 +227,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         window.delegate = self
         // Escape is handled here as well as by the key monitor, so it still works if
         // the panel is key but the monitor is not installed.
-        window.onCancel = { [weak self] in self?.hide() }
+        window.onCancel = { [weak self] in self?.escape() }
 
         let detailHosting = ContentSizedHostingView(
             rootView: PanelDetailView(engine: engine, settings: settings, layout: layout))
@@ -246,7 +235,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         let detailWindow = PanelWindow(contentView: detailHosting)
         detailWindow.title = "Bento Stats Detail"
         detailWindow.delegate = self
-        detailWindow.onCancel = { [weak self] in self?.hide() }
+        detailWindow.onCancel = { [weak self] in self?.escape() }
 
         self.layout = layout
         self.window = window
@@ -389,82 +378,28 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: Detail
 
-    /// The pointer moving over a row, or leaving it (`frame` nil).
-    private func rowHover(_ module: PanelModule, frame: CGRect?) {
+    /// A card was clicked: its detail opens beside the panel and stays there, so what is
+    /// in it can be read, pointed at and clicked. Clicking the card again closes it, and
+    /// clicking another card shows that one's instead.
+    ///
+    /// The detail used to follow the pointer, open over a card and gone a moment after
+    /// leaving it, which made anything inside it a moving target.
+    private func toggleDetail(_ module: PanelModule, frame: CGRect) {
         guard isVisible else { return }
-        guard let frame else {
-            if hoveredRow?.module == module { hoveredRow = nil }
-            scheduleSettle()
-            return
-        }
-        let pointer = NSEvent.mouseLocation
-        defer { previousPointer = pointer }
-        hoveredRow = (module, frame)
-
         if layout?.detailModule == module {
-            settleTask?.cancel()
-            // The row moved under the pointer: the list scrolled or reflowed.
-            if detailRowFrame != frame {
-                detailRowFrame = frame
-                positionDetail()
-            }
-        } else if let previous = previousPointer, isHeadingToDetail(from: previous, to: pointer) {
-            // Crossing other rows on the way to the open detail. Each move that keeps
-            // heading there pushes the switch back; stopping short lets it happen.
-            scheduleSettle()
-        } else {
-            settle()
-        }
-    }
-
-    private func detailHover(_ hovering: Bool) {
-        isPointerInDetail = hovering
-        if hovering {
-            settleTask?.cancel()
-            // Coming back from the detail, the next row the pointer lands on is where
-            // it is going, not a row it is passing over.
-            previousPointer = nil
-        } else {
-            scheduleSettle()
-        }
-    }
-
-    private func scheduleSettle() {
-        settleTask?.cancel()
-        settleTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.detailGrace)
-            guard !Task.isCancelled else { return }
-            self?.settle()
-        }
-    }
-
-    /// Brings the detail in line with the pointer: over the detail it stays, over a row
-    /// it shows that row's module, and anywhere else it closes.
-    private func settle() {
-        settleTask?.cancel()
-        settleTask = nil
-        guard isVisible, !isPointerInDetail else { return }
-        if let row = hoveredRow {
-            showDetail(row.module, rowFrame: row.frame)
-        } else {
             hideDetail()
+        } else {
+            showDetail(module, rowFrame: frame)
         }
     }
 
-    /// Whether the move from `a` to `b` points into the open detail: `b` lies inside
-    /// the triangle between `a` and the detail's near edge. This is how menus let the
-    /// pointer cut diagonally across other items without each one taking over.
-    private func isHeadingToDetail(from a: NSPoint, to b: NSPoint) -> Bool {
-        guard a != b, let window, let detailWindow, detailWindow.isVisible else { return false }
-        let detail = detailWindow.frame
-        let edge = detail.midX < window.frame.midX ? detail.maxX : detail.minX
-        let top = NSPoint(x: edge, y: detail.maxY)
-        let bottom = NSPoint(x: edge, y: detail.minY)
-        func side(_ p: NSPoint, _ q: NSPoint) -> CGFloat {
-            (b.x - q.x) * (p.y - q.y) - (p.x - q.x) * (b.y - q.y)
+    /// Escape closes the detail when one is open, and the panel when none is.
+    private func escape() {
+        if layout?.detailModule != nil {
+            hideDetail()
+        } else {
+            hide()
         }
-        let sides = [side(a, top), side(top, bottom), side(bottom, a)]
-        return !(sides.contains { $0 < 0 } && sides.contains { $0 > 0 })
     }
 
     private func showDetail(_ module: PanelModule, rowFrame: CGRect) {
@@ -476,9 +411,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
     }
 
     private func hideDetail() {
-        settleTask?.cancel()
-        settleTask = nil
-        isPointerInDetail = false
         detailRowFrame = nil
         layout?.detailModule = nil
         guard let detailWindow, detailWindow.isVisible else { return }
@@ -538,7 +470,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // permission.
         if let escape = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
             guard event.keyCode == Self.escapeKeyCode else { return event }
-            Task { @MainActor in self?.hide() }
+            Task { @MainActor in self?.escape() }
             return nil
         }) {
             monitors.append(escape)
@@ -546,7 +478,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         if AXIsProcessTrusted(),
            let escape = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
                guard event.keyCode == Self.escapeKeyCode else { return }
-               Task { @MainActor in self?.hide() }
+               Task { @MainActor in self?.escape() }
            }) {
             monitors.append(escape)
         }

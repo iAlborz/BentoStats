@@ -5,7 +5,7 @@ import AirStatKit
 /// marked with its name and size, with the card picked above, so each can be looked at.
 ///
 /// The cards are the bento grid's own, packed the same way, so what shows here is what
-/// the panel draws. Pointing at one opens its detail.
+/// the panel draws. Clicking one opens its detail.
 struct BentoGallery: View {
     let engine: MetricsEngine
     let settings: SettingsStore

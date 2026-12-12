@@ -475,8 +475,7 @@ struct BentoGrid: View {
     }
 
     private var gpu: some View {
-        // No header: the die says it is the GPU, and its cores how many and how busy.
-        card(.gpu, width: Self.span(2), height: Self.span(2), header: nil) {
+        card(.gpu, width: Self.span(2), height: Self.span(2), header: gpuHeader) {
             VStack(spacing: Design.Space.m) {
                 gpuDie(CGSize(width: 200, height: 106))
                 gpuMeters
@@ -685,10 +684,10 @@ struct BentoGrid: View {
 
     // MARK: GPU designs
 
-    /// The die alone, its lit cores the load.
+    /// The die under its load, its lit cores the load too.
     private var gpuDieSmall: some View {
-        let box = Self.box(.gpuDieSmall, header: false)
-        return card(.gpuDieSmall, header: nil) {
+        let box = Self.box(.gpuDieSmall, header: true)
+        return card(.gpuDieSmall, header: gpuHeader) {
             fit(AnyView(gpuDie(CGSize(width: 200, height: 106))), native: CGSize(width: 200, height: 106), in: box)
         }
     }
@@ -736,7 +735,7 @@ struct BentoGrid: View {
 
     /// The die and its meters, over the processes using the GPU the most.
     private var gpuDieProcesses: some View {
-        card(.gpuDieProcesses, header: nil) {
+        card(.gpuDieProcesses, header: gpuHeader) {
             VStack(spacing: Design.Space.l) {
                 gpuDie(CGSize(width: 200, height: 106))
                 gpuMeters
@@ -955,7 +954,7 @@ struct BentoGrid: View {
     private static let states: [ThermalPressure] = [.nominal, .fair, .serious, .critical]
 
     /// macOS's names for the states are its own; these are what they mean.
-    private static func stateWord(_ state: ThermalPressure) -> String {
+    static func stateWord(_ state: ThermalPressure) -> String {
         switch state {
         case .nominal: String(localized: "Normal")
         case .fair: String(localized: "Elevated")
@@ -964,7 +963,7 @@ struct BentoGrid: View {
         }
     }
 
-    private static func stateLine(_ state: ThermalPressure) -> String {
+    static func stateLine(_ state: ThermalPressure) -> String {
         switch state {
         case .nominal: String(localized: "Running cool. Nothing is held back.")
         case .fair: String(localized: "Warming up. macOS may start to ease off.")
@@ -974,7 +973,7 @@ struct BentoGrid: View {
     }
 
     /// Green to red as the state rises, the way memory pressure is coloured.
-    private static func stateColors(_ state: ThermalPressure?) -> [Color] {
+    static func stateColors(_ state: ThermalPressure?) -> [Color] {
         switch state {
         case .fair: [Color(nsColor: .systemYellow), Color(nsColor: .systemOrange)]
         case .serious: [Color(nsColor: .systemOrange), Color(nsColor: .systemRed)]
@@ -1480,7 +1479,14 @@ struct BentoGrid: View {
         return CardHeader(String(localized: "CPU"), cores.map { String(localized: "\($0) cores") })
     }
 
-    /// The five busiest processes, each icon over its share.
+    /// "GPU: 18%". The lit cores say roughly how busy it is; this says exactly, where the
+    /// card has no other place for the figure.
+    private var gpuHeader: CardHeader {
+        CardHeader(String(localized: "GPU"), gpuLoadReading)
+    }
+
+    /// The five busiest processes, each icon over its share. A process without an app's
+    /// icon is a gear like the next one, so each says its name when pointed at.
     @ViewBuilder
     private var busiestRow: some View {
         let processes = processList
@@ -1511,6 +1517,7 @@ struct BentoGrid: View {
                             .lineLimit(1)
                             .fixedSize()
                     }
+                    .help(process.name)
                 }
             }
             .lastKnown(processes?.isLastKnown == true)
@@ -1944,7 +1951,7 @@ struct BentoGrid: View {
 
     /// Installed memory the way it is sold: 34,359,738,368 bytes is "32 GB", not the
     /// "34.4 GB" a decimal formatter makes of it.
-    private static func marketingCapacity(_ bytes: UInt64) -> String {
+    static func marketingCapacity(_ bytes: UInt64) -> String {
         let gigabytes = Double(bytes) / Double(1 << 30)
         return "\(Int(gigabytes.rounded())) GB"
     }
@@ -1998,9 +2005,10 @@ extension View {
     }
 }
 
-/// One card: its content centred, a caption under it. Reports the pointer the way a list
-/// row does, so the detail opens beside the panel level with the card, and takes a ring
-/// in its own colour while that detail is open.
+/// One card: its content centred, a caption under it. Clicking it opens its detail
+/// beside the panel, level with the card, and clicking it again closes it. It lightens
+/// under the pointer, which is what says it can be clicked, and takes a ring in its own
+/// colour while its detail is open.
 private struct BentoCard<Content: View>: View {
     let module: PanelModule
     /// Nil for a card whose content says it all.
@@ -2013,6 +2021,7 @@ private struct BentoCard<Content: View>: View {
     let content: Content
 
     @State private var frame: CGRect = .zero
+    @State private var isHovering = false
 
     /// White on Apple's light grey, or a dark grey a step up from the black panel.
     static var surface: Color {
@@ -2033,20 +2042,25 @@ private struct BentoCard<Content: View>: View {
         .padding(.bottom, Design.Space.m + 3)
         .frame(width: size.width, height: size.height)
         .background(shape.fill(Self.surface))
+        .background(shape.fill(Color.white.opacity(isHovering && layout?.isEditing == false ? 0.05 : 0)))
         .overlay {
             if isActive { shape.strokeBorder(ring, lineWidth: 2) }
         }
         .contentShape(shape)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        .onContinuousHover { phase in
+        .onHover { hovering in
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) { isHovering = hovering }
+        }
+        // A click, where pressing and holding starts arranging the cards: the grid's
+        // long press takes the hold, and this takes what is let go before it.
+        .onTapGesture {
             // While the cards are being arranged, the detail would only be in the way.
             guard layout?.isEditing != true else { return }
-            switch phase {
-            case .active: layout?.rowHover?(module, frame)
-            case .ended: layout?.rowHover?(module, nil)
-            }
+            layout?.toggleDetail?(module, frame)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Shows details")
     }
 }
 

@@ -26,7 +26,7 @@ accounts, no analytics, no tracking. It speaks English and 14 more languages.
 - **Temperatures and fans:** the CPU, GPU and every other sensor, and how fast each fan is spinning
 - **System:** uptime and exactly which Mac you have
 
-Point at any card for history charts and the details the card leaves out.
+Click any card for its top processes, a 24-hour chart and the rest of the details.
 
 <img src="docs/screenshots/macbook.png" alt="MacBook mode: readings placed on a drawing of the inside of a MacBook, with both fans" width="100%">
 

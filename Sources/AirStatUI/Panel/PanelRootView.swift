@@ -5,16 +5,20 @@ import AirStatKit
 
 /// Ephemeral presentation state shared by the panel's SwiftUI trees and its AppKit
 /// controller: which module's detail is open beside the panel, the hooks the cards and
-/// the detail report the pointer through, and whether the cards are being arranged.
+/// the detail open and close it through, and whether the cards are being arranged.
 /// Settings remain the durable truth.
 @MainActor
 @Observable
 final class PanelLayoutState {
     /// The module whose detail is showing beside the panel, nil while none is.
     var detailModule: PanelModule?
-    /// The pointer over a row or card, with its frame in the panel; nil once it has left.
-    @ObservationIgnored var rowHover: ((PanelModule, CGRect?) -> Void)?
-    @ObservationIgnored var detailHover: ((Bool) -> Void)?
+    /// A card or part was clicked, with its frame in the panel: its detail opens, or
+    /// closes if it was the one open.
+    @ObservationIgnored var toggleDetail: ((PanelModule, CGRect) -> Void)?
+    /// The detail's own close button.
+    @ObservationIgnored var closeDetail: (() -> Void)?
+    /// Closes the panel, once something the detail opened has taken over.
+    @ObservationIgnored var dismissPanel: (() -> Void)?
 
     /// The bento grid is being arranged: cards move, resize, come and go.
     var isEditing = false
@@ -115,7 +119,7 @@ public struct PanelRootView: View {
     }
 }
 
-/// The detail of the card under the pointer, in its own window beside the panel.
+/// The detail of the card that was clicked, in its own window beside the panel.
 struct PanelDetailView: View {
     let engine: MetricsEngine
     let settings: SettingsStore
@@ -123,12 +127,11 @@ struct PanelDetailView: View {
 
     var body: some View {
         if let module = layout.detailModule {
-            BentoDetail(module: module, engine: engine, settings: settings)
+            BentoDetail(module: module, engine: engine, settings: settings,
+                        close: layout.closeDetail, dismiss: layout.dismissPanel)
                 // A fresh view per module, so a chart range picked for one module does
                 // not carry over to the next.
                 .id(module)
-                .contentShape(Rectangle())
-                .onHover { layout.detailHover?($0) }
         }
     }
 }

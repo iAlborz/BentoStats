@@ -38,7 +38,7 @@ import AirStatKit
 /// what is free on the memory and the drive: a fan's speed on its hub, a chip's load
 /// under its name, the network's rates on the Wi-Fi module's label. A chip's
 /// temperature stands on a thermometer beside it, and the memory and the SSD are named
-/// under them. Pointing at a part opens its detail beside the panel, as a bento card does.
+/// under them. Clicking a part opens its detail beside the panel, as a bento card does.
 /// Built from shapes, never a `Canvas`: see `PlotShape` for why.
 struct MacBookView: View {
     let engine: MetricsEngine
@@ -330,7 +330,7 @@ struct MacBookView: View {
                             .foregroundStyle(gradient(Self.stateColors(state)))
                     }
                     .fixedSize()
-                    .hoverRegion(.thermal, layout: layout)
+                    .opensDetail(.thermal, layout: layout)
                 }
                 VentButton(title: String(localized: "Settings…"), symbol: "gearshape",
                            action: actions.openSettings)
@@ -413,12 +413,12 @@ struct MacBookView: View {
         return canvas {
             if count >= 1 {
                 place(fan(fans.first, isMirrored: false, speed: fanSpeed(fans.first))
-                    .hoverRegion(.thermal, layout: layout), geometry.leftFan)
+                    .opensDetail(.thermal, layout: layout), geometry.leftFan)
             }
             if count == 2 {
                 place(fan(fans.count > 1 ? fans[1] : fans.first, isMirrored: true,
                           speed: fans.count > 1 ? fanSpeed(fans[1]) : nil)
-                    .hoverRegion(.thermal, layout: layout), geometry.rightFan)
+                    .opensDetail(.thermal, layout: layout), geometry.rightFan)
             }
         }
     }
@@ -537,14 +537,14 @@ struct MacBookView: View {
                                      reading: cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable),
                          native: Self.chipNative, width: geometry.cpu.width)
                 .shadow(color: Tone.dropShadow, radius: 3, y: 1)
-                .hoverRegion(.cpu, layout: layout), geometry.cpu)
+                .opensDetail(.cpu, layout: layout), geometry.cpu)
             place(gpuDie(cores: device?.coreCount ?? engine.system.value?.gpuCoreCount ?? 0,
                          load: device?.utilization ?? 0,
                          reading: device?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
                 .shadow(color: Tone.dropShadow, radius: 3, y: 1)
-                .hoverRegion(.gpu, layout: layout), geometry.gpu)
-            place(thermometer(thermal?.cpuCelsius).hoverRegion(.cpu, layout: layout), geometry.cpuThermometer)
-            place(thermometer(thermal?.gpuCelsius).hoverRegion(.gpu, layout: layout), geometry.gpuThermometer)
+                .opensDetail(.gpu, layout: layout), geometry.gpu)
+            place(thermometer(thermal?.cpuCelsius).opensDetail(.cpu, layout: layout), geometry.cpuThermometer)
+            place(thermometer(thermal?.gpuCelsius).opensDetail(.gpu, layout: layout), geometry.gpuThermometer)
         }
     }
 
@@ -617,7 +617,7 @@ struct MacBookView: View {
                                        fraction: memoryUsed ?? 0, load: palette(.memory)[0]),
                          native: Self.memoryNative, width: geometry.memory.width)
                 .shadow(color: Tone.dropShadow, radius: 2, y: 1)
-                .hoverRegion(.memory, layout: layout), geometry.memory)
+                .opensDetail(.memory, layout: layout), geometry.memory)
             place(socket, CGRect(x: geometry.ssd.minX - 4, y: geometry.ssd.minY - 3,
                                  width: 9 * scale + 6, height: geometry.ssd.height + 6))
             place(scaled(SSDGraphic(fraction: diskUsed ?? 0, colors: palette(.disk),
@@ -625,7 +625,7 @@ struct MacBookView: View {
                                     surface: Tone.board),
                          native: Self.ssdNative, width: geometry.ssd.width)
                 .shadow(color: Tone.dropShadow, radius: 2, y: 1)
-                .hoverRegion(.disk, layout: layout), geometry.ssd)
+                .opensDetail(.disk, layout: layout), geometry.ssd)
             screw.position(x: geometry.ssd.maxX, y: geometry.ssd.midY)
         }
     }
@@ -639,11 +639,11 @@ struct MacBookView: View {
         let root = engine.disk.value?.rootVolume
         return canvas {
             label(String(localized: "Memory"), memory.map { formatter.memory($0.totalBytes) })
-                .hoverRegion(.memory, layout: layout)
+                .opensDetail(.memory, layout: layout)
                 .top(at: geometry.memoryLabel)
-            place(network.hoverRegion(.network, layout: layout), geometry.wifi)
+            place(network.opensDetail(.network, layout: layout), geometry.wifi)
             label(String(localized: "SSD"), root.map { formatter.storage($0.totalBytes) }, celsius: Self.hottest(thermal, .storage))
-                .hoverRegion(.disk, layout: layout)
+                .opensDetail(.disk, layout: layout)
                 .top(at: geometry.ssdLabel)
         }
     }
@@ -749,11 +749,11 @@ struct MacBookView: View {
                 reading(String(localized: "Battery"), power?.percentage.map { formatter.percentValue($0) }, colors: colors,
                         size: 17, celsius: power?.temperatureCelsius ?? Self.hottest(engine.thermal.value, .battery))
             }
-            .hoverRegion(.battery, layout: layout), geometry.leftCells)
+            .opensDetail(.battery, layout: layout), geometry.leftCells)
             place(cells(charge: charge, color: colors[0], tabsTrailing: false) {
                 reading(state?.title ?? String(localized: "Power"), state?.value, colors: colors, size: 15)
             }
-            .hoverRegion(.battery, layout: layout), geometry.rightCells)
+            .opensDetail(.battery, layout: layout), geometry.rightCells)
         }
     }
 
@@ -853,7 +853,7 @@ struct MacBookView: View {
             .padding(.horizontal, Design.Space.l)
         }
         .shadow(color: Tone.dropShadow, radius: 2, y: 1)
-        .hoverRegion(.system, layout: layout), geometry.trackpad)
+        .opensDetail(.system, layout: layout), geometry.trackpad)
     }
 
     private var speakers: some View {
@@ -992,31 +992,38 @@ private extension View {
     }
 }
 
-// MARK: - Hover
+// MARK: - Details
 
 extension View {
-    /// Reports the pointer over a part the way a bento card does, so the part's detail
-    /// opens beside the panel, and rings the part while it is open.
-    func hoverRegion(_ module: PanelModule, layout: PanelLayoutState?) -> some View {
-        modifier(HoverRegion(module: module, layout: layout))
+    /// Makes a part open its module's detail beside the panel when clicked, as a bento
+    /// card does, and close it when clicked again. It lightens under the pointer, which
+    /// is what says it can be clicked, and stays a little lighter while its detail is open.
+    func opensDetail(_ module: PanelModule, layout: PanelLayoutState?) -> some View {
+        modifier(DetailRegion(module: module, layout: layout))
     }
 }
 
-private struct HoverRegion: ViewModifier {
+private struct DetailRegion: ViewModifier {
     let module: PanelModule
     let layout: PanelLayoutState?
     @State private var frame: CGRect = .zero
+    @State private var isHovering = false
 
     func body(content: Content) -> some View {
+        let isOpen = layout?.detailModule == module
         content
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white.opacity(isOpen ? 0.1 : isHovering ? 0.06 : 0))
+                    .padding(-3)
+            }
             .contentShape(Rectangle())
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-            .onContinuousHover { phase in
-                switch phase {
-                case .active: layout?.rowHover?(module, frame)
-                case .ended: layout?.rowHover?(module, nil)
-                }
+            .onHover { hovering in
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) { isHovering = hovering }
             }
+            .onTapGesture { layout?.toggleDetail?(module, frame) }
+            .accessibilityAddTraits(.isButton)
     }
 }
 

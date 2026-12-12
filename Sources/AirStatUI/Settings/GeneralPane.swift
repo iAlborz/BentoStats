@@ -22,7 +22,7 @@ struct GeneralPane: View {
             } header: {
                 Text("Appearance")
             } footer: {
-                SettingsFootnote(String(localized: "Bento and Bento Small each keep their own arrangement. To arrange the cards, press and hold one, or Control-click it and choose Edit Layout. Point at a card to see its detail."))
+                SettingsFootnote(String(localized: "Bento and Bento Small each keep their own arrangement. To arrange the cards, press and hold one, or Control-click it and choose Edit Layout. Click a card to see its details."))
             }
 
             MenuBarPreviewSection(settings: settings, engine: engine)
