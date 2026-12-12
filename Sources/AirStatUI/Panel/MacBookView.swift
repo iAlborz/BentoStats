@@ -521,7 +521,7 @@ struct MacBookView: View {
         return canvas {
             place(scaled(ChipGraphic(name: engine.system.value?.chipName,
                                      performance: performance, efficiency: efficiency,
-                                     performanceColors: [.white, .white],
+                                     performanceColors: palette(.cpu),
                                      efficiencyColors: BentoGrid.efficiencyColors,
                                      reading: cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable),
                          native: Self.chipNative, width: geometry.cpu.width)

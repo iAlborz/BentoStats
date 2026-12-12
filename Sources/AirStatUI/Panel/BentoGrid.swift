@@ -1457,14 +1457,14 @@ struct BentoGrid: View {
         return ChipGraphic(name: engine.system.value?.chipName,
                            performance: cores.filter { $0.kind != .efficiency }.map(\.busy),
                            efficiency: cores.filter { $0.kind == .efficiency }.map(\.busy),
-                           performanceColors: [.white, .white],
+                           performanceColors: palette(.cpu),
                            efficiencyColors: Self.efficiencyColors)
     }
 
     /// The chip without its cores, filled from the bottom by the whole CPU's load.
     private var chipLoad: some View {
         ChipGraphic(name: engine.system.value?.chipName, performance: [], efficiency: [],
-                    performanceColors: [.white, .white], efficiencyColors: [],
+                    performanceColors: palette(.cpu), efficiencyColors: [],
                     load: engine.cpu.value?.total.busy ?? 0)
     }
 
@@ -1907,13 +1907,14 @@ struct BentoGrid: View {
     // outline takes a part's colours from this one place, so a part is the same colour
     // wherever it is drawn. Each is a pair, which readings run between as a gradient.
 
-    /// A part's own colours: the CPU and the Mac itself the silver of the chip, memory
-    /// purple, the GPU orange, the SSD teal, the battery green, the network amber, a
-    /// temperature red, the process list pink. Blue is left to what comes in.
+    /// A part's own colours: the CPU blue, memory purple, the GPU orange, the SSD teal,
+    /// the battery green, the network amber, a temperature red, the process list pink,
+    /// and the Mac itself the silver of its chips.
     static func palette(_ module: PanelModule) -> [Color] {
         let pair: (NSColor, NSColor)
         switch module {
-        case .cpu, .system: pair = (white, white)
+        case .cpu: pair = (.systemBlue, .systemBlue)
+        case .system: pair = (white, white)
         case .memory: pair = (.systemIndigo, .systemPurple)
         case .gpu: pair = (gpuOrange, gpuOrange)
         case .network: pair = (.systemOrange, .systemYellow)
@@ -1925,8 +1926,8 @@ struct BentoGrid: View {
         return [Color(nsColor: pair.0), Color(nsColor: pair.1)]
     }
 
-    /// White on the dark cards; on the light ones, where white would vanish, the text
-    /// colour instead.
+    /// The Mac's silver: white on the dark cards; on the light ones, where white would
+    /// vanish, the text colour instead.
     private static let white = NSColor(name: nil) { $0.isDark ? .white : .labelColor }
 
     private static let gpuOrange = NSColor(srgbRed: 1, green: 0.573, blue: 0.188, alpha: 1)
@@ -2713,12 +2714,13 @@ private struct ResourceBadge: View {
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
-    /// The name in the chips' silver. The GPU's die is lit across in its orange, as its
-    /// cores light on its card, and the name keeps the die's dark halo over it.
+    /// The name in the chips' silver. A chip's die is lit across in its colour, the CPU's
+    /// blue or the GPU's orange, as its cores light on its card, and the name keeps the
+    /// die's dark halo over it.
     private var chip: some View {
         ZStack {
             ChipFace()
-            if module == .gpu {
+            if module == .gpu || module == .cpu {
                 RoundedRectangle(cornerRadius: 0.5, style: .continuous)
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .shadow(color: colors[0].opacity(0.6), radius: 2)
