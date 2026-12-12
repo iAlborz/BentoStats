@@ -12,6 +12,8 @@ import AirStatKit
 final class PanelLayoutState {
     /// The module whose detail is showing beside the panel, nil while none is.
     var detailModule: PanelModule?
+    /// The module whose part is under the pointer in the MacBook, which outlines it.
+    var hoveredModule: PanelModule?
     /// A card or part was clicked, with its frame in the panel: its detail opens, or
     /// closes if it was the one open.
     @ObservationIgnored var toggleDetail: ((PanelModule, CGRect) -> Void)?

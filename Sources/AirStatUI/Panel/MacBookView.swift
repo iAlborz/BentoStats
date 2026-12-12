@@ -319,7 +319,7 @@ struct MacBookView: View {
                             .foregroundStyle(gradient(Self.stateColors(state)))
                     }
                     .fixedSize()
-                    .opensDetail(.thermal, layout: layout)
+                    .opensDetail(.thermal, layout: layout, outline: AnyShape(Capsule()))
                 }
                 VentButton(title: String(localized: "Settings…"), symbol: "gearshape",
                            action: actions.openSettings)
@@ -402,12 +402,12 @@ struct MacBookView: View {
         return canvas {
             if count >= 1 {
                 place(fan(fans.first, isMirrored: false, speed: fanSpeed(fans.first))
-                    .opensDetail(.thermal, layout: layout), geometry.leftFan)
+                    .opensDetail(.thermal, layout: layout, outline: Self.fanOutline), geometry.leftFan)
             }
             if count == 2 {
                 place(fan(fans.count > 1 ? fans[1] : fans.first, isMirrored: true,
                           speed: fans.count > 1 ? fanSpeed(fans[1]) : nil)
-                    .opensDetail(.thermal, layout: layout), geometry.rightFan)
+                    .opensDetail(.thermal, layout: layout, outline: Self.fanOutline), geometry.rightFan)
             }
         }
     }
@@ -522,7 +522,7 @@ struct MacBookView: View {
             place(scaled(ChipGraphic(name: engine.system.value?.chipName,
                                      performance: performance, efficiency: efficiency,
                                      performanceColors: [.white, .white],
-                                     efficiencyColors: [Color(nsColor: .systemGreen), Color(nsColor: .systemMint)],
+                                     efficiencyColors: BentoGrid.efficiencyColors,
                                      reading: cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable),
                          native: Self.chipNative, width: geometry.cpu.width)
                 .shadow(color: Tone.dropShadow, radius: 3, y: 1)
@@ -532,8 +532,10 @@ struct MacBookView: View {
                          reading: device?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
                 .shadow(color: Tone.dropShadow, radius: 3, y: 1)
                 .opensDetail(.gpu, layout: layout), geometry.gpu)
-            place(thermometer(thermal?.cpuCelsius).opensDetail(.cpu, layout: layout), geometry.cpuThermometer)
-            place(thermometer(thermal?.gpuCelsius).opensDetail(.gpu, layout: layout), geometry.gpuThermometer)
+            place(thermometer(thermal?.cpuCelsius).opensDetail(.cpu, layout: layout, outline: nil),
+                  geometry.cpuThermometer)
+            place(thermometer(thermal?.gpuCelsius).opensDetail(.gpu, layout: layout, outline: nil),
+                  geometry.gpuThermometer)
         }
     }
 
@@ -628,11 +630,11 @@ struct MacBookView: View {
         let root = engine.disk.value?.rootVolume
         return canvas {
             label(String(localized: "Memory"), memory.map { formatter.memory($0.totalBytes) })
-                .opensDetail(.memory, layout: layout)
+                .opensDetail(.memory, layout: layout, outline: nil)
                 .top(at: geometry.memoryLabel)
             place(network.opensDetail(.network, layout: layout), geometry.wifi)
             label(String(localized: "SSD"), root.map { formatter.storage($0.totalBytes) }, celsius: Self.hottest(thermal, .storage))
-                .opensDetail(.disk, layout: layout)
+                .opensDetail(.disk, layout: layout, outline: nil)
                 .top(at: geometry.ssdLabel)
         }
     }
@@ -738,11 +740,11 @@ struct MacBookView: View {
                 reading(String(localized: "Battery"), power?.percentage.map { formatter.percentValue($0) }, colors: colors,
                         size: 17, celsius: power?.temperatureCelsius ?? Self.hottest(engine.thermal.value, .battery))
             }
-            .opensDetail(.battery, layout: layout), geometry.leftCells)
+            .opensDetail(.battery, layout: layout, outline: Self.round(10)), geometry.leftCells)
             place(cells(charge: charge, color: colors[0], tabsTrailing: false) {
                 reading(state?.title ?? String(localized: "Power"), state?.value, colors: colors, size: 15)
             }
-            .opensDetail(.battery, layout: layout), geometry.rightCells)
+            .opensDetail(.battery, layout: layout, outline: Self.round(10)), geometry.rightCells)
         }
     }
 
@@ -842,7 +844,7 @@ struct MacBookView: View {
             .padding(.horizontal, Design.Space.l)
         }
         .shadow(color: Tone.dropShadow, radius: 2, y: 1)
-        .opensDetail(.system, layout: layout), geometry.trackpad)
+        .opensDetail(.system, layout: layout, outline: Self.round(15)), geometry.trackpad)
     }
 
     private var speakers: some View {
@@ -902,10 +904,18 @@ struct MacBookView: View {
         LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
     }
 
-    private static let fanColors = [Color(nsColor: .systemCyan), Color(nsColor: .systemBlue)]
-    private static let heatColors = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
-    private static let upColors = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
-    private static let downColors = [Color(nsColor: .systemBlue), Color(nsColor: .systemCyan)]
+    /// The outlines the parts take when pointed at or open: a fan's follows its housing,
+    /// square over the fins and round at its foot, the rest are rounded to their corners.
+    private static let fanOutline = AnyShape(UnevenRoundedRectangle(
+        cornerRadii: .init(topLeading: 8, bottomLeading: 73, bottomTrailing: 73, topTrailing: 8)))
+    private static func round(_ radius: CGFloat) -> AnyShape {
+        AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    private static let fanColors = BentoGrid.fanColors
+    private static let heatColors = BentoGrid.heat
+    private static let upColors = BentoGrid.upColors
+    private static let downColors = BentoGrid.downColors
 
     private static func hottest(_ thermal: ThermalSnapshot?, _ category: SensorCategory) -> Double? {
         thermal?.sensors.filter { $0.category == category }.map(\.celsius).max()
@@ -937,24 +947,27 @@ struct MacBookView: View {
             Color(nsColor: NSColor(white: white, alpha: alpha))
         }
 
-        static let rimTop = shade(0.24)
-        static let rim = shade(0.16)
-        static let floor = shade(0.095)
-        static let boardTop = shade(0.135)
-        static let board = shade(0.115)
+        // The ground, the case's floor and the board on it, is kept well under the parts
+        // that stand on it: at 0.095 and 0.115 it was within a step of the parts' 0.195,
+        // and nothing stood out.
+        static let rimTop = shade(0.22)
+        static let rim = shade(0.14)
+        static let floor = shade(0.05)
+        static let boardTop = shade(0.095)
+        static let board = shade(0.07)
         /// Darker than the board, so the traces read as cut into it.
-        static let trace = shade(0.07)
+        static let trace = shade(0.025)
         static let partTop = shade(0.235)
         static let part = shade(0.195)
-        static let well = shade(0.11)
-        static let glassTop = shade(0.15)
-        static let glass = shade(0.115)
+        static let well = shade(0.06)
+        static let glassTop = shade(0.125)
+        static let glass = shade(0.085)
         static let sticker = shade(0.15, alpha: 0.94)
         static let screwTop = shade(0.48)
         static let screw = shade(0.30)
         static let component = shade(0.25)
-        static let boardChip = shade(0.10)
-        static let vent = shade(0.03)
+        static let boardChip = shade(0.045)
+        static let vent = shade(0)
         static let port = shade(0.02)
         static let edge = shade(1, alpha: 0.13)
         static let dropShadow = shade(0, alpha: 0.45)
@@ -985,34 +998,46 @@ private extension View {
 
 extension View {
     /// Makes a part open its module's detail beside the panel when clicked, as a bento
-    /// card does, and close it when clicked again. It lightens under the pointer, which
-    /// is what says it can be clicked, and stays a little lighter while its detail is open.
-    func opensDetail(_ module: PanelModule, layout: PanelLayoutState?) -> some View {
-        modifier(DetailRegion(module: module, layout: layout))
+    /// card does, and close it when clicked again. It takes an outline in its module's
+    /// colours, as a card takes its ring: faint under the pointer, which is what says it
+    /// can be clicked, and full while its detail is open. `outline` is the shape, drawn
+    /// just clear of the part; nil for a label or a thermometer, which opens its part's
+    /// detail and leaves the outline to the part, pointed at or open.
+    func opensDetail(_ module: PanelModule, layout: PanelLayoutState?,
+                     outline: AnyShape? = AnyShape(RoundedRectangle(cornerRadius: 5, style: .continuous))) -> some View {
+        modifier(DetailRegion(module: module, layout: layout, outline: outline))
     }
 }
 
 private struct DetailRegion: ViewModifier {
     let module: PanelModule
     let layout: PanelLayoutState?
+    let outline: AnyShape?
     @State private var frame: CGRect = .zero
-    @State private var isHovering = false
 
     func body(content: Content) -> some View {
         let isOpen = layout?.detailModule == module
+        let isHovering = layout?.hoveredModule == module
         content
-            // Over the part rather than behind it, so a solid one, a fan or a chip,
-            // lightens as a whole and not only round its edge.
             .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(isOpen ? 0.09 : isHovering ? 0.05 : 0))
-                    .padding(-3)
-                    .allowsHitTesting(false)
+                if let outline, isOpen || isHovering {
+                    outline
+                        .stroke(BentoGrid.outline(module), lineWidth: isOpen ? 2 : 1.5)
+                        .opacity(isOpen ? 1 : 0.5)
+                        .padding(-3)
+                        .allowsHitTesting(false)
+                }
             }
             .contentShape(Rectangle())
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .onHover { hovering in
-                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) { isHovering = hovering }
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                    if hovering {
+                        layout?.hoveredModule = module
+                    } else if layout?.hoveredModule == module {
+                        layout?.hoveredModule = nil
+                    }
+                }
             }
             .onTapGesture { layout?.toggleDetail?(module, frame) }
             .accessibilityAddTraits(.isButton)

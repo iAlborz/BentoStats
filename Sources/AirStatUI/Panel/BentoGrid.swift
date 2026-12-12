@@ -564,7 +564,7 @@ struct BentoGrid: View {
                     bigNumber(.cpu, cpuLoadReading, size: 28)
                     if let p = cpu?.performanceBusy, let e = cpu?.efficiencyBusy {
                         meterRow("P", p, colors: palette(.cpu), labelWidth: 10)
-                        meterRow("E", e, colors: [Color(nsColor: .systemGreen), Color(nsColor: .systemMint)],
+                        meterRow("E", e, colors: Self.efficiencyColors,
                                  labelWidth: 10)
                     } else if let cpu {
                         meterRow(String(localized: "User"), cpu.total.user, colors: palette(.cpu), labelWidth: 30)
@@ -1061,8 +1061,7 @@ struct BentoGrid: View {
                             VStack(spacing: 0) {
                                 Text(fanReading(fan))
                                     .font(.system(size: 14, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(LinearGradient(colors: [Color(nsColor: .systemCyan),
-                                                                             Color(nsColor: .systemBlue)],
+                                    .foregroundStyle(LinearGradient(colors: Self.fanColors,
                                                                     startPoint: .topLeading,
                                                                     endPoint: .bottomTrailing))
                                     .lineLimit(1)
@@ -1109,8 +1108,7 @@ struct BentoGrid: View {
                 coolingReading(temperatureReading ?? "—", String(localized: "CPU"), colors: palette(.thermal))
                     .position(x: columns[1], y: bulb + 44)
                 ForEach(Array(fans.prefix(2).enumerated()), id: \.offset) { index, fan in
-                    coolingReading(fanReading(fan), fan.name,
-                                   colors: [Color(nsColor: .systemCyan), Color(nsColor: .systemBlue)])
+                    coolingReading(fanReading(fan), fan.name, colors: Self.fanColors)
                         .position(x: columns[index == 0 ? 0 : 2], y: bulb + 44)
                 }
             }
@@ -1370,8 +1368,8 @@ struct BentoGrid: View {
     }
 
     /// The module's recent history, in its colour. Where it has two directions, both, on
-    /// one scale: the network's download in blue with its upload in orange behind it, the
-    /// drive's reads in blue with its writes in orange, as the readings over them are.
+    /// one scale: the network's download in blue with its upload in red behind it, the
+    /// drive's reads in blue with its writes in red, as the readings over them are.
     @ViewBuilder
     private func sparkline(_ module: PanelModule, height: CGFloat) -> some View {
         if let series = module.historySeries {
@@ -1379,7 +1377,7 @@ struct BentoGrid: View {
             let colour = twoWay ? Self.downColors[0] : palette(module)[0]
             Sparkline(ChartSeries(series.key, from: engine.history, tint: colour, domain: series.domain),
                       companion: series.secondary.map {
-                          ChartSeries($0, from: engine.history, tint: Color(nsColor: .systemOrange))
+                          ChartSeries($0, from: engine.history, tint: Self.upColors[0])
                       },
                       height: height)
         }
@@ -1405,7 +1403,7 @@ struct BentoGrid: View {
         let power = engine.power.value
         return ZStack {
             BatteryGraphic(fraction: (power?.percentage ?? 0) / 100, isCharging: false,
-                           charge: batteryIsLow ? Color(nsColor: .systemRed) : palette(.battery)[0])
+                           charge: batteryIsLow ? Self.heat[0] : palette(.battery)[0])
             HStack(spacing: 1) {
                 if power?.isCharging == true {
                     Image(systemName: "bolt.fill").font(.system(size: 11, weight: .heavy))
@@ -1420,8 +1418,6 @@ struct BentoGrid: View {
             .offset(x: -3)
         }
     }
-
-    private static let heat = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
 
     /// The thermometer's scale: 30°C empty, 100°C full.
     private static func thermometerLevel(_ celsius: Double?) -> Double {
@@ -1462,7 +1458,7 @@ struct BentoGrid: View {
                            performance: cores.filter { $0.kind != .efficiency }.map(\.busy),
                            efficiency: cores.filter { $0.kind == .efficiency }.map(\.busy),
                            performanceColors: [.white, .white],
-                           efficiencyColors: [Color(nsColor: .systemGreen), Color(nsColor: .systemMint)])
+                           efficiencyColors: Self.efficiencyColors)
     }
 
     /// The chip without its cores, filled from the bottom by the whole CPU's load.
@@ -1671,7 +1667,7 @@ struct BentoGrid: View {
     }
 
     private var batteryColors: [Color]? {
-        batteryIsLow ? [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)] : nil
+        batteryIsLow ? Self.heat : nil
     }
 
     @ViewBuilder
@@ -1683,12 +1679,9 @@ struct BentoGrid: View {
                 .foregroundStyle(gradient(.battery))
         } else {
             BatteryGraphic(fraction: (power?.percentage ?? 0) / 100, isCharging: power?.isCharging ?? false,
-                           charge: batteryIsLow ? Color(nsColor: .systemRed) : palette(.battery)[0])
+                           charge: batteryIsLow ? Self.heat[0] : palette(.battery)[0])
         }
     }
-
-    private static let upColors = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
-    private static let downColors = [Color(nsColor: .systemBlue), Color(nsColor: .systemCyan)]
 
     /// The network's name where macOS gives it. Not "Wi-Fi": the symbol says that.
     private var networkHeader: CardHeader? {
@@ -1735,7 +1728,7 @@ struct BentoGrid: View {
     /// of the scale is where it means danger.
     private var thermometer: some View {
         ThermometerGraphic(fraction: engine.thermal.value?.cpuCelsius.map { min(max(($0 - 30) / 70, 0), 1) } ?? 0,
-                           colors: [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)])
+                           colors: Self.heat)
     }
 
 
@@ -1826,7 +1819,7 @@ struct BentoGrid: View {
     private func card<Content: View>(_ module: PanelModule, width: CGFloat, height: CGFloat,
                                      header: CardHeader?,
                                      @ViewBuilder content: () -> Content) -> some View {
-        BentoCard(module: module, header: header, ring: palette(module)[0],
+        BentoCard(module: module, header: header, ring: Self.outline(module),
                   isActive: layout?.detailModule == module, layout: layout,
                   size: CGSize(width: width, height: height), content: content())
     }
@@ -1910,11 +1903,18 @@ struct BentoGrid: View {
         Self.palette(module)
     }
 
+    // The panel's colours, all of them, here: every card, detail, chart, MacBook part and
+    // outline takes a part's colours from this one place, so a part is the same colour
+    // wherever it is drawn. Each is a pair, which readings run between as a gradient.
+
+    /// A part's own colours: the CPU and the Mac itself the silver of the chip, memory
+    /// purple, the GPU orange, the SSD teal, the battery green, the network amber, a
+    /// temperature red, the process list pink. Blue is left to what comes in.
     static func palette(_ module: PanelModule) -> [Color] {
         let pair: (NSColor, NSColor)
         switch module {
         case .cpu, .system: pair = (white, white)
-        case .memory: pair = (.systemIndigo, .systemBlue)
+        case .memory: pair = (.systemIndigo, .systemPurple)
         case .gpu: pair = (gpuOrange, gpuOrange)
         case .network: pair = (.systemOrange, .systemYellow)
         case .disk: pair = (.systemTeal, .systemMint)
@@ -1930,6 +1930,22 @@ struct BentoGrid: View {
     private static let white = NSColor(name: nil) { $0.isDark ? .white : .labelColor }
 
     private static let gpuOrange = NSColor(srgbRed: 1, green: 0.573, blue: 0.188, alpha: 1)
+
+    /// The outline a part takes, as a card's ring or round its drawing in the MacBook:
+    /// faint under the pointer, full while its detail is open.
+    static func outline(_ module: PanelModule) -> LinearGradient {
+        LinearGradient(colors: palette(module), startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// A temperature wherever one is read, and a battery that is running out.
+    static let heat = palette(.thermal)
+    /// A fan, turning or read out: the cool side of the thermometer's red.
+    static let fanColors = [Color(nsColor: .systemCyan), Color(nsColor: .systemBlue)]
+    /// What goes out, uploaded or written, and what comes in, downloaded or read.
+    static let upColors = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
+    static let downColors = [Color(nsColor: .systemBlue), Color(nsColor: .systemCyan)]
+    /// The efficiency cores, beside the performance cores' silver.
+    static let efficiencyColors = [Color(nsColor: .systemGreen), Color(nsColor: .systemMint)]
 
     /// The cards' own surface, for anything drawn to match them.
     static var surface: Color { BentoCard<EmptyView>.surface }
@@ -2006,14 +2022,14 @@ extension View {
 }
 
 /// One card: its content centred, a caption under it. Clicking it opens its detail
-/// beside the panel, level with the card, and clicking it again closes it. It lightens
-/// under the pointer, which is what says it can be clicked, and takes a ring in its own
-/// colour while its detail is open.
+/// beside the panel, level with the card, and clicking it again closes it. It takes a
+/// ring in its own colour: faint under the pointer, which is what says it can be
+/// clicked, and full while its detail is open.
 private struct BentoCard<Content: View>: View {
     let module: PanelModule
     /// Nil for a card whose content says it all.
     let header: CardHeader?
-    let ring: Color
+    let ring: LinearGradient
     /// Its detail is open beside the panel.
     let isActive: Bool
     let layout: PanelLayoutState?
@@ -2042,9 +2058,12 @@ private struct BentoCard<Content: View>: View {
         .padding(.bottom, Design.Space.m + 3)
         .frame(width: size.width, height: size.height)
         .background(shape.fill(Self.surface))
-        .background(shape.fill(Color.white.opacity(isHovering && layout?.isEditing == false ? 0.05 : 0)))
         .overlay {
-            if isActive { shape.strokeBorder(ring, lineWidth: 2) }
+            if isActive {
+                shape.strokeBorder(ring, lineWidth: 2)
+            } else if isHovering, layout?.isEditing == false {
+                shape.strokeBorder(ring.opacity(0.5), lineWidth: 1.5)
+            }
         }
         .contentShape(shape)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }

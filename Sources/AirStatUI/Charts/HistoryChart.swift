@@ -56,6 +56,7 @@ public struct HistoryChart: View {
     private let day: MinuteHistory
     private let lineTint: Color
     private let bandTint: Color
+    private let secondaryTint: Color
     private let height: CGFloat
     /// Nil until the user picks: the chart opens on the day once there is an hour
     /// of it, and on the live span before that, so it never opens on a lone dot.
@@ -69,6 +70,7 @@ public struct HistoryChart: View {
                 day: MinuteHistory,
                 tint: Color,
                 band: Color,
+                secondaryTint: Color? = nil,
                 height: CGFloat = Design.Chart.detailHeight,
                 range: Binding<HistoryRange?>) {
         self.module = module
@@ -76,6 +78,7 @@ public struct HistoryChart: View {
         self.day = day
         self.lineTint = tint
         self.bandTint = band
+        self.secondaryTint = secondaryTint ?? tint
         self.height = height
         self._range = range
     }
@@ -288,7 +291,7 @@ public struct HistoryChart: View {
                                     lineWidth: Design.Space.hairline)
                     }
                     if let secondary {
-                        SecondaryLayer(plot: secondary, tint: lineTint)
+                        SecondaryLayer(plot: secondary, tint: secondaryTint)
                     }
                     BandLayer(plot: plot, lineTint: lineTint, bandTint: bandTint,
                               style: ChartSettings.style, levelsWhenSparse: window.range == .recent,

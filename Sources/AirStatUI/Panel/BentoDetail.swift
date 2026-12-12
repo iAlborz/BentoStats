@@ -200,7 +200,7 @@ struct BentoDetail: View {
         if let busy = cpu.efficiencyBusy, efficiency > 0 {
             // Green, as the chip draws its efficiency cores.
             clusters.append(Stat(formatter.percent(busy), String(localized: "\(efficiency) E-cores"), fraction: busy,
-                                 colors: [Color(nsColor: .systemGreen), Color(nsColor: .systemMint)]))
+                                 colors: BentoGrid.efficiencyColors))
         }
         return clusters
     }
@@ -275,9 +275,9 @@ struct BentoDetail: View {
         stats(space(disk))
         // In the card's colours for the two directions: blue read, red written.
         stats([Stat(formatter.diskRate(disk.readBytesPerSecond), String(localized: "Read"),
-                    colors: [Color(nsColor: .systemBlue), Color(nsColor: .systemCyan)]),
+                    colors: BentoGrid.downColors),
                Stat(formatter.diskRate(disk.writeBytesPerSecond), String(localized: "Write"),
-                    colors: [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)])])
+                    colors: BentoGrid.upColors)])
         processList(top(.disk, 4), title: String(localized: "Reading and writing now"))
         let others = disk.volumes.filter { !$0.isRoot }
         if !others.isEmpty {
@@ -388,9 +388,9 @@ struct BentoDetail: View {
     private func network(_ network: NetworkSnapshot) -> some View {
         // In the card's colours for the two directions: blue coming in, red going out.
         stats([Stat(formatter.networkRate(network.downloadBytesPerSecond), String(localized: "Download"),
-                    colors: [Color(nsColor: .systemBlue), Color(nsColor: .systemCyan)]),
+                    colors: BentoGrid.downColors),
                Stat(formatter.networkRate(network.uploadBytesPerSecond), String(localized: "Upload"),
-                    colors: [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)])])
+                    colors: BentoGrid.upColors)])
         stats(link(network.wifi))
         history()
         details(addresses(network))
@@ -451,7 +451,7 @@ struct BentoDetail: View {
         // is normal on a Mac that is not working hard, and "0 RPM" says so.
         stats(thermal.fans.map {
             Stat(formatter.rpm($0.currentRPM), $0.name, fraction: $0.loadFraction,
-                 colors: [Color(nsColor: .systemCyan), Color(nsColor: .systemBlue)])
+                 colors: BentoGrid.fanColors)
         })
         let sensors = sensors(thermal)
         if !sensors.isEmpty {
@@ -719,16 +719,19 @@ struct BentoDetail: View {
         RoundedRectangle(cornerRadius: Design.Radius.tile, style: .continuous).fill(BentoGrid.surface)
     }
 
-    /// The module's history in its own colour, where it has one.
+    /// The module's history in its own colour, where it has one. Where it has two
+    /// directions, in theirs, as on the card: blue for what comes in, red for what goes out.
     @ViewBuilder
     private func history(available: Bool = true) -> some View {
         if available, let series = module.historySeries {
+            let tint = series.secondary == nil ? palette[0] : BentoGrid.downColors[0]
             tile {
                 HistoryChart(series,
                              history: engine.history,
                              day: engine.dayHistory,
-                             tint: palette[0],
-                             band: palette[0].opacity(0.14),
+                             tint: tint,
+                             band: tint.opacity(0.14),
+                             secondaryTint: BentoGrid.upColors[0],
                              range: $historyRange)
             }
         }
@@ -905,7 +908,7 @@ struct BentoDetail: View {
         return readings.max()
     }
 
-    private static let heat = [Color(nsColor: .systemRed), Color(nsColor: .systemOrange)]
+    private static let heat = BentoGrid.heat
 
     private func gradient(_ colors: [Color]) -> LinearGradient {
         LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)

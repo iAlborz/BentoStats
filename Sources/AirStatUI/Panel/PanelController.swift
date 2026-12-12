@@ -140,6 +140,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
         hideDetail()
         // Edit mode is a moment's arranging, not a state the panel reopens in.
         layout?.isEditing = false
+        // A window ordered out is not told the pointer left it.
+        layout?.hoveredModule = nil
         guard let window, isVisible else { return }
         presentation &+= 1
         let generation = presentation
