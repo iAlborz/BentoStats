@@ -1054,11 +1054,9 @@ struct BentoGrid: View {
                         VStack(spacing: Design.Space.xs) {
                             ZStack {
                                 Circle().fill(Self.fanWell)
-                                // Drawn at MacBook mode's size and scaled, so the hub
-                                // and the blades keep their proportions.
-                                fit(AnyView(SpinningFan(fraction: fan.speedFraction, isSpinning: fan.currentRPM >= 1,
-                                                        isMirrored: index == 1)),
-                                    native: CGSize(width: 128, height: 128), in: CGSize(width: 42, height: 42))
+                                SpinningFan(fraction: fan.speedFraction, isSpinning: fan.currentRPM >= 1,
+                                            isMirrored: index == 1)
+                                    .frame(width: 42, height: 42)
                             }
                             .frame(width: 46, height: 46)
                             VStack(spacing: 0) {
@@ -1130,10 +1128,8 @@ struct BentoGrid: View {
     private func coolingFan(_ fan: FanInfo, diameter: CGFloat, isMirrored: Bool) -> some View {
         ZStack {
             Circle().fill(Self.fanWell)
-            fit(AnyView(SpinningFan(fraction: fan.speedFraction, isSpinning: fan.currentRPM >= 1,
-                                    isMirrored: isMirrored)),
-                native: CGSize(width: 128, height: 128),
-                in: CGSize(width: diameter - 6, height: diameter - 6))
+            SpinningFan(fraction: fan.speedFraction, isSpinning: fan.currentRPM >= 1, isMirrored: isMirrored)
+                .frame(width: diameter - 6, height: diameter - 6)
         }
         .frame(width: diameter, height: diameter)
     }
