@@ -125,42 +125,35 @@ struct MacBookView: View {
         }
 
         /// The memory, Wi-Fi module and SSD one over another in the second fan's corner,
-        /// each with its label under it.
-        private static let columnMemory = CGRect(x: 546, y: 46, width: 140, height: 39.2)
-        private static let columnWifi = CGRect(x: 546, y: 106, width: 140, height: 54)
-        private static let columnSSD = CGRect(x: 546, y: 166, width: 140, height: 30.8)
+        /// each with its label under it, and clear of the GPU's thermometer by a channel
+        /// the traces run down.
+        private static let columnMemory = CGRect(x: 554, y: 46, width: 132, height: 36.96)
+        private static let columnWifi = CGRect(x: 554, y: 104, width: 132, height: 54)
+        private static let columnSSD = CGRect(x: 554, y: 166, width: 132, height: 29.04)
+        /// The middle of that channel, and the bus in it: six traces, three points apart.
+        private static let trunk: CGFloat = 543
+        private static let trunkHalf: CGFloat = 7.5
 
-        /// Buses from the column into the chips: the memory and the Wi-Fi into the GPU's
-        /// side, the SSD under the GPU into the CPU's foot, and the GPU's left pins across
-        /// into the CPU. Runs are square and at 45°.
-        private static func columnTraces(cpu: CGRect, gpu: CGRect) -> [BoardTraces.Bus] {
+        /// One bus for the column, as a board runs one: down the channel past all three
+        /// parts, along `street` under the chips, and up into the CPU's foot, with the
+        /// GPU's lower pins dropping onto it on the way. And the GPU's left pins straight
+        /// across into the CPU. It keeps clear of the thermometers, which the buses that
+        /// ran from each part into the GPU's side went behind. Runs are square and at 45°.
+        private static func columnTraces(cpu: CGRect, gpu: CGRect, street: CGFloat) -> [BoardTraces.Bus] {
             let gpuScale = gpu.width / gpuNative.width
             let pins = gpu.minY + (12 + 8 * 5) * gpuScale
-            let memory = columnMemory, wifi = columnWifi, ssd = columnSSD
-            let memoryEntry = gpu.minY + gpu.height * 0.3
-            let rise = memoryEntry - memory.midY
-            let run = max(ssd.midY, gpu.maxY + 10)
-            let drop = run - ssd.midY
-            let foot = cpu.maxX - 20
-            var ssdRoute = [CGPoint(x: ssd.minX + 4, y: ssd.midY), CGPoint(x: 536, y: ssd.midY),
-                            CGPoint(x: 536 - drop, y: run)]
-            if run > cpu.maxY - 4 {
-                let climb = run - (cpu.maxY - 4)
-                ssdRoute += [CGPoint(x: foot + climb, y: run), CGPoint(x: foot, y: cpu.maxY - 4)]
-            } else {
-                ssdRoute.append(CGPoint(x: foot, y: run))
-            }
+            let foot = cpu.maxX - 24
+            let turn: CGFloat = 9
             return [
                 BoardTraces.Bus(route: [CGPoint(x: cpu.maxX - 4, y: pins), CGPoint(x: gpu.minX + 4, y: pins)],
                                 count: 11, pitch: 8 * gpuScale),
-                BoardTraces.Bus(route: [CGPoint(x: memory.minX + 4, y: memory.midY),
-                                        CGPoint(x: gpu.maxX + 12 + rise, y: memory.midY),
-                                        CGPoint(x: gpu.maxX + 12, y: memoryEntry),
-                                        CGPoint(x: gpu.maxX - 4, y: memoryEntry)],
-                                count: 4, pitch: 6),
-                BoardTraces.Bus(route: [CGPoint(x: wifi.minX + 4, y: wifi.midY), CGPoint(x: gpu.maxX - 4, y: wifi.midY)],
-                                count: 3, pitch: 8),
-                BoardTraces.Bus(route: ssdRoute, count: 3, pitch: 5),
+                BoardTraces.Bus(route: [CGPoint(x: trunk, y: columnMemory.minY + 4), CGPoint(x: trunk, y: street - turn),
+                                        CGPoint(x: trunk - turn, y: street), CGPoint(x: foot + turn, y: street),
+                                        CGPoint(x: foot, y: street - turn), CGPoint(x: foot, y: cpu.maxY - 4)],
+                                count: 6, pitch: 3),
+                BoardTraces.Bus(route: [CGPoint(x: gpu.midX + 24, y: gpu.maxY - 4),
+                                        CGPoint(x: gpu.midX + 24, y: street - trunkHalf)],
+                                count: 4, pitch: 8 * gpuScale),
             ]
         }
 
@@ -231,36 +224,32 @@ struct MacBookView: View {
                             ssdLabel: CGPoint(x: columnSSD.midX, y: columnSSD.maxY + 5),
                             pipes: [HeatPipe(from: CGPoint(x: 26, y: 52), leaves: 200, lands: 236,
                                              to: CGPoint(x: gpu.maxX - 6, y: gpu.minY - 3))],
-                            traces: columnTraces(cpu: cpu, gpu: gpu),
+                            traces: columnTraces(cpu: cpu, gpu: gpu, street: 205),
                             boardChips: [CGRect(x: 36, y: 203, width: 22, height: 18),
                                          CGRect(x: 66, y: 207, width: 16, height: 11),
-                                         CGRect(x: 362, y: 197, width: 24, height: 20),
-                                         CGRect(x: 396, y: 201, width: 16, height: 11)],
+                                         CGRect(x: 232, y: 197, width: 24, height: 18)],
                             capacitors: capacitors(from: 100, through: 142, y: 211)
-                                + capacitors(from: 218, through: 260, y: 207)
-                                + capacitors(from: 430, through: 472, y: 207),
+                                + capacitors(from: 176, through: 211, y: 204),
                             batteryTop: 238)
         }()
 
         /// No fans: the chips grow into the first corner and fill the board's height.
         static let noFans: Geometry = {
-            let cpu = CGRect(x: 64, y: 50, width: 160, height: 160)
-            let gpuWidth: CGFloat = 240
+            let cpu = CGRect(x: 62, y: 48, width: 156, height: 156)
+            let gpuWidth: CGFloat = 252
             let gpuHeight = gpuWidth * gpuNative.height / gpuNative.width
-            let gpu = CGRect(x: 240, y: cpu.midY - gpuHeight / 2, width: gpuWidth, height: gpuHeight)
+            let gpu = CGRect(x: 234, y: cpu.midY - gpuHeight / 2, width: gpuWidth, height: gpuHeight)
             return Geometry(size: CGSize(width: machineWidth, height: 404), fans: 0, boardBottom: 226,
                             cpu: cpu, gpu: gpu,
-                            cpuThermometer: CGRect(x: 30, y: cpu.midY - 54, width: 26, height: 108),
-                            gpuThermometer: CGRect(x: 494, y: cpu.midY - 54, width: 26, height: 108),
+                            cpuThermometer: CGRect(x: 28, y: cpu.midY - 54, width: 26, height: 108),
+                            gpuThermometer: CGRect(x: gpu.maxX + 6, y: cpu.midY - 54, width: 26, height: 108),
                             memory: columnMemory, ssd: columnSSD, wifi: columnWifi,
                             memoryLabel: CGPoint(x: columnMemory.midX, y: columnMemory.maxY + 5),
                             ssdLabel: CGPoint(x: columnSSD.midX, y: columnSSD.maxY + 5),
                             pipes: [],
-                            traces: columnTraces(cpu: cpu, gpu: gpu),
-                            boardChips: [CGRect(x: 368, y: 210, width: 22, height: 11),
-                                         CGRect(x: 34, y: 197, width: 18, height: 12)],
-                            capacitors: capacitors(from: 290, through: 346, y: 214)
-                                + capacitors(from: 410, through: 466, y: 214),
+                            traces: columnTraces(cpu: cpu, gpu: gpu, street: 212),
+                            boardChips: [CGRect(x: 30, y: 198, width: 20, height: 14)],
+                            capacitors: capacitors(from: 70, through: 133, y: 211),
                             batteryTop: 238)
         }()
     }
@@ -1012,10 +1001,13 @@ private struct DetailRegion: ViewModifier {
     func body(content: Content) -> some View {
         let isOpen = layout?.detailModule == module
         content
-            .background {
+            // Over the part rather than behind it, so a solid one, a fan or a chip,
+            // lightens as a whole and not only round its edge.
+            .overlay {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(isOpen ? 0.1 : isHovering ? 0.06 : 0))
+                    .fill(Color.white.opacity(isOpen ? 0.09 : isHovering ? 0.05 : 0))
                     .padding(-3)
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
