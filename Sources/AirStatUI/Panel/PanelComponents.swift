@@ -39,26 +39,12 @@ enum PanelAppIcon {
         if let cached = cache[path] { return cached }
         if cache.count >= cacheLimit { cache.removeAll(keepingCapacity: true) }
         let resolved: PanelProcessIcon
-        if let bundle = bundlePath(for: path), FileManager.default.fileExists(atPath: bundle) {
+        if let bundle = AppIdentity.bundlePath(forExecutable: path), FileManager.default.fileExists(atPath: bundle) {
             resolved = .bundle(NSWorkspace.shared.icon(forFile: bundle))
         } else {
             resolved = .executable
         }
         cache[path] = resolved
         return resolved
-    }
-
-    /// The enclosing app bundle: "/Applications/Claude.app/Contents/Frameworks/Claude"
-    /// → "/Applications/Claude.app".
-    ///
-    /// A running process's executable is almost never the bundle itself — it lives
-    /// several directories inside one — so testing the path for a ".app" suffix
-    /// resolves nothing on a real machine. Taking the first ".app" component also gets
-    /// helpers right: Safari's XPC services correctly show Safari's icon.
-    private static func bundlePath(for path: String) -> String? {
-        guard let range = path.range(of: ".app/") else {
-            return path.hasSuffix(".app") ? path : nil
-        }
-        return String(path[path.startIndex..<range.lowerBound]) + ".app"
     }
 }

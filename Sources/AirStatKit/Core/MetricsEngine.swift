@@ -28,6 +28,8 @@ public final class MetricsEngine {
     /// The last 24 hours, one bucket per minute. Survives sleep and lock: see
     /// `setSuspensionReason`.
     public private(set) var dayHistory = MinuteHistory()
+    /// Which apps have read and written the most over the last hour.
+    public internal(set) var diskUsage = DiskUsageReport()
 
     public private(set) var activity: SamplingActivity = .menuBar
 
@@ -53,6 +55,8 @@ public final class MetricsEngine {
     /// subtraction per sample and not a timer.
     private var dayHistorySavedMinute: Int?
     private var core: SamplingCore?
+    private let diskLedger = ProcessDiskLedger()
+    private var diskLedgerReadAt: Date?
     private var isPanelVisible = false
     private var isMenuBarOccluded = false
     private struct SuspensionReasons: OptionSet {
@@ -344,10 +348,22 @@ public final class MetricsEngine {
         remember(new)
         lastUpdate = new.capturedAt
         record(new)
+        readDiskLedger(at: new.capturedAt)
         guard ingestCount < 2 else { return }
         ingestCount += 1
         // The pause that was waiting for rates to exist can take effect now.
         updateActivity()
+    }
+
+    /// Every half minute while the engine is sampling. Not for a fixture, which has no
+    /// core and whose disk is not this Mac's.
+    private func readDiskLedger(at now: Date) {
+        guard core != nil else { return }
+        if let last = diskLedgerReadAt, abs(now.timeIntervalSince(last)) < ProcessDiskLedger.interval { return }
+        diskLedgerReadAt = now
+        diskLedger.read(at: now) { [weak self] report in
+            Task { @MainActor in self?.diskUsage = report }
+        }
     }
 
     private func remember(_ s: SystemSnapshot) {

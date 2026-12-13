@@ -14,6 +14,10 @@ public enum Capabilities {
         return environment["APP_SANDBOX_CONTAINER_ID"] == nil && environment["AIRSTAT_NO_SENSORS"] != "1"
     }()
 
+    /// The App Sandbox, which the Mac App Store copy runs in. It also closes quitting
+    /// another app and asking macOS which apps are using the network.
+    public static let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+
     /// Said wherever a temperature or a fan speed would have been.
     public static let noSensorsReason = "macOS does not let App Store apps read temperatures or fan speeds."
 }

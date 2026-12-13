@@ -91,33 +91,51 @@ struct BandPlot {
     /// The raw ring, for the short range. Every sample is present, so there are no
     /// gaps; when the ring holds fewer samples than there are columns each sample is
     /// its own column and the band collapses onto the line.
+    ///
+    /// Columns are cut at fixed places in the ring's storage, not at fractions of the
+    /// window. A sample then stays in the column it was first drawn in until it leaves
+    /// the ring, and the plot holds its shape and steps left as the hour moves. Cut at
+    /// fractions of the window, every new sample moved every boundary by a fraction of
+    /// a sample, a spike fell on one side of one and then the other, and the whole
+    /// hour's drawing shimmered every two seconds. The oldest and the newest column
+    /// are the two that are part full.
     init(rect: CGRect, scale: ChartScale, samples: SampleRing) {
         self.rect = rect
         self.scale = scale
         self.sourceCount = samples.count
         let n = samples.count
         guard n > 0 else { self.columns = []; return }
-        let columns = Self.columnCount(for: rect.width, samples: n)
+        let limit = Self.columnCount(for: rect.width, samples: n)
+        let size = (n + limit - 1) / limit
+        let capacity = samples.capacity
+        let first = samples.oldestIndex
         var out = [BandColumn?]()
-        out.reserveCapacity(columns)
+        out.reserveCapacity(limit + 2)
         samples.withUnsafeRuns { older, newer in
             let olderCount = older.count
-            for column in 0..<columns {
-                let start = column * n / columns
-                let end = Swift.max(start + 1, (column + 1) * n / columns)
-                var lo = Float.greatestFiniteMagnitude
-                var hi = -Float.greatestFiniteMagnitude
-                var sum = 0.0
-                var count = 0
-                for i in start..<Swift.min(end, n) {
-                    let v = i < olderCount ? older[i] : newer[i - olderCount]
-                    lo = Swift.min(lo, v)
-                    hi = Swift.max(hi, v)
-                    sum += Double(v)
-                    count += 1
+            var cut = -1
+            var lo = Float.greatestFiniteMagnitude
+            var hi = -Float.greatestFiniteMagnitude
+            var sum = 0.0
+            var count = 0
+            for i in 0..<n {
+                let place = (first + i) % capacity
+                // A new column at each cut, and where storage wraps back to its start.
+                if count > 0, place / size != cut || place == 0 {
+                    out.append(BandColumn(low: Double(lo), mean: sum / Double(count), high: Double(hi)))
+                    lo = .greatestFiniteMagnitude
+                    hi = -.greatestFiniteMagnitude
+                    sum = 0
+                    count = 0
                 }
-                out.append(BandColumn(low: Double(lo), mean: sum / Double(count), high: Double(hi)))
+                cut = place / size
+                let v = i < olderCount ? older[i] : newer[i - olderCount]
+                lo = Swift.min(lo, v)
+                hi = Swift.max(hi, v)
+                sum += Double(v)
+                count += 1
             }
+            out.append(BandColumn(low: Double(lo), mean: sum / Double(count), high: Double(hi)))
         }
         self.columns = out
     }

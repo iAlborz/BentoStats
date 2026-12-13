@@ -2,14 +2,14 @@ import SwiftUI
 import AppKit
 import AirStatKit
 
-/// What clicking a bento card opens beside the panel: the whole of that part of the Mac.
+/// What clicking a bento card opens beside the panel: what there is to know about that
+/// part of the Mac, and what can be done about it.
 ///
-/// The card answers "how is it now" at whatever size its design has room for. The detail
-/// answers everything else, in the same order every time: the figures that matter most
-/// as tiles, what is responsible for them, how they have been over the day, and last
-/// the small print, as rows that copy what they say when clicked. It repeats what some
-/// card designs show, because others show one figure and no more, and the detail has to
-/// be whole beside any of them.
+/// The card answers "how is it now". The detail does not say that again: it says what
+/// the card has no room for and someone who uses a Mac, but does not build them, can
+/// act on. How hot the part is, which apps are responsible, with a way to quit them,
+/// and how it has gone over the last hour or day. A figure that needs explaining is
+/// explained or left out.
 ///
 /// It stays open until its card is clicked again, another card is clicked or it is
 /// closed, so what is in it can be pointed at and used.
@@ -65,6 +65,11 @@ struct BentoDetail: View {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Design.Palette.primaryText)
+            if let note {
+                Text(note)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Design.Palette.secondaryText)
+            }
             if module == .network, engine.network.value?.isVPNActive == true {
                 Text("VPN")
                     .font(.system(size: 10, weight: .bold))
@@ -132,6 +137,13 @@ struct BentoDetail: View {
         }
     }
 
+    /// The one fact about the part that belongs beside its name.
+    private var note: String? {
+        guard module == .gpu,
+              let cores = engine.gpu.value?.primary?.coreCount ?? engine.system.value?.gpuCoreCount else { return nil }
+        return String(localized: "\(cores) cores")
+    }
+
     private var symbol: String {
         guard module == .network, let network = engine.network.value else { return module.symbolName }
         return network.wifi != nil ? "wifi" : "network"
@@ -173,36 +185,15 @@ struct BentoDetail: View {
                 processRows(rows)
             }
         }
-        details([Detail(String(localized: "Processes"), formatter.count(processes.totalProcessCount)),
-                 Detail(String(localized: "Threads"), formatter.count(processes.totalThreadCount))])
     }
 
-    /// The load overall and per cluster, how hot it is running, and what is keeping it busy.
+    /// How hot it is running, what is keeping it busy, and how busy it has been. Not
+    /// the load itself, which the card is already showing core by core.
     @ViewBuilder
     private func cpu(_ cpu: CPUSnapshot) -> some View {
-        stats(clusters(cpu))
-        // The queue behind the load, over the last minute: above the number of cores,
-        // work is waiting.
-        stats(cpuTemperatures() + [Stat(formatter.fixed(cpu.loadAverage.one, decimals: 2), String(localized: "Load average"))])
-        processList(top(.cpu, 5))
-        history()
-        details([Detail(String(localized: "Processes"), formatter.count(cpu.processCount)),
-                 Detail(String(localized: "Threads"), formatter.count(cpu.threadCount))])
-    }
-
-    private func clusters(_ cpu: CPUSnapshot) -> [Stat] {
-        let performance = cpu.coreKinds.filter { $0 == .performance }.count
-        let efficiency = cpu.coreKinds.filter { $0 == .efficiency }.count
-        var clusters = [Stat(formatter.percent(cpu.total.busy), String(localized: "Usage"), fraction: cpu.total.busy)]
-        if let busy = cpu.performanceBusy, performance > 0 {
-            clusters.append(Stat(formatter.percent(busy), String(localized: "\(performance) P-cores"), fraction: busy))
-        }
-        if let busy = cpu.efficiencyBusy, efficiency > 0 {
-            // Green, as the chip draws its efficiency cores.
-            clusters.append(Stat(formatter.percent(busy), String(localized: "\(efficiency) E-cores"), fraction: busy,
-                                 colors: BentoGrid.efficiencyColors))
-        }
-        return clusters
+        stats(cpuTemperatures())
+        processList(top(.cpu, 6))
+        history(String(localized: "CPU usage"))
     }
 
     private func cpuTemperatures() -> [Stat] {
@@ -215,47 +206,43 @@ struct BentoDetail: View {
         return items
     }
 
-    /// How much is in use and whether that is a problem, what the used part is made of,
-    /// and what is using the most.
+    /// How much is in use, whether that is a problem and how much has spilled to the
+    /// disk, one under the other, then which apps hold the most, which is the part that
+    /// can be acted on: quitting one gives its memory back.
     @ViewBuilder
     private func memory(_ memory: MemorySnapshot) -> some View {
-        let swap = memory.swapTotalBytes > 0 ? String(localized: "Swap of \(formatter.memory(memory.swapTotalBytes))") : String(localized: "Swap used")
-        stats([Stat(formatter.memory(memory.usedBytes), String(localized: "Used"), fraction: memory.usedFraction),
-               Stat(memory.memoryPressure.label,
-                    String(localized: "Pressure · \(formatter.percent(memory.pressureFraction))"),
-                    fraction: memory.pressureFraction,
-                    colors: BentoGrid.pressureColors(memory.memoryPressure)),
-               Stat(formatter.memory(memory.swapUsedBytes), swap)])
-        tile(title: String(localized: "What's in memory")) { composition(memory) }
-        processList(top(.memory, 5))
-        history()
+        tile {
+            VStack(spacing: Design.Space.s) {
+                meter(String(localized: "Memory"),
+                      String(localized: "\(formatter.memory(memory.usedBytes)) of \(BentoGrid.marketingCapacity(memory.totalBytes))"),
+                      fraction: memory.usedFraction, colors: palette)
+                meter(String(localized: "Pressure"), memory.memoryPressure.label,
+                      fraction: memory.pressureFraction, colors: BentoGrid.pressureColors(memory.memoryPressure))
+                meter(String(localized: "Swap"), formatter.memory(memory.swapUsedBytes),
+                      fraction: memory.swapTotalBytes > 0 ? Double(memory.swapUsedBytes) / Double(memory.swapTotalBytes) : 0,
+                      colors: palette)
+            }
+        }
+        processList(top(.memory, 6))
+        history(String(localized: "Memory used"))
     }
 
-    /// The load, the GPU's memory, its two engines where it reports them, how hot it
-    /// runs and what is using it.
+    /// The GPU's memory and what that figure is a share of, how hot it runs, and what
+    /// is using it. Its load is on the card.
     @ViewBuilder
     private func gpu(_ gpu: GPUSnapshot) -> some View {
         let device = gpu.primary
         stats(gpuReadings(device))
-        if let device, let renderer = device.rendererUtilization, let tiler = device.tilerUtilization {
-            stats([Stat(formatter.percent(renderer), String(localized: "Renderer"), fraction: renderer),
-                   Stat(formatter.percent(tiler), String(localized: "Tiler"), fraction: tiler)])
+        if let device, device.hasUnifiedMemory, let budget = device.vramTotalBytes, budget > 0,
+           let installed = engine.system.value?.totalMemoryBytes, installed > 0 {
+            footnote(String(localized: "The GPU shares the Mac's \(BentoGrid.marketingCapacity(installed)) of memory and can use up to \(formatter.memory(budget)) of it."))
         }
-        processList(top(.gpu, 5))
-        history(available: device?.utilization != nil)
-        if let device {
-            let cores = device.coreCount ?? engine.system.value?.gpuCoreCount
-            details([Detail(String(localized: "GPU"),
-                            ([device.name] + (cores.map { [String(localized: "\($0) cores")] } ?? []))
-                                .joined(separator: " · "))])
-        }
+        processList(top(.gpu, 6))
+        history(String(localized: "GPU usage"), available: device?.utilization != nil)
     }
 
     private func gpuReadings(_ device: GPUDevice?) -> [Stat] {
         var items: [Stat] = []
-        if let usage = device?.utilization {
-            items.append(Stat(formatter.percent(usage), String(localized: "Usage"), fraction: usage))
-        }
         if let device, let used = device.vramUsedBytes {
             let total = device.vramTotalBytes.flatMap { $0 > 0 ? $0 : nil }
             items.append(Stat(formatter.memory(used),
@@ -268,17 +255,34 @@ struct BentoDetail: View {
         return items
     }
 
-    /// How full the drive is, what is moving on and off it and who is moving it, any
-    /// other drive attached, and the totals since boot.
+    /// How full the drive is, how hot, which apps have been reading and writing it over
+    /// the last hour, any other drive attached, and how busy it has been.
     @ViewBuilder
     private func disk(_ disk: DiskSnapshot) -> some View {
-        stats(space(disk))
-        // In the card's colours for the two directions: blue read, red written.
-        stats([Stat(formatter.diskRate(disk.readBytesPerSecond), String(localized: "Read"),
-                    colors: BentoGrid.downColors),
-               Stat(formatter.diskRate(disk.writeBytesPerSecond), String(localized: "Write"),
-                    colors: BentoGrid.upColors)])
-        processList(top(.disk, 4), title: String(localized: "Reading and writing now"))
+        if let root = disk.rootVolume, root.totalBytes > 0 {
+            tile { space(root) }
+        }
+        HStack(spacing: Self.gap) {
+            if let thermal = engine.thermal.value, let celsius = Self.hottest(thermal, .storage) {
+                statTile(temperature(celsius, String(localized: "Temperature")))
+            }
+            rates(disk)
+        }
+        let usage = engine.diskUsage
+        if usage.span >= 60, !usage.apps.isEmpty {
+            tile(title: usage.span >= DiskUsageReport.window - 30
+                 ? String(localized: "Most disk use in the last hour")
+                 : String(localized: "Most disk use in the last \(Int(usage.span / 60)) min")) {
+                VStack(spacing: 3) {
+                    ForEach(usage.apps.prefix(5)) { app in
+                        DetailProcessRow(process: ProcessRow(pid: 0, name: app.name, executablePath: app.path)) {
+                            amount("arrow.down", app.readBytes, BentoGrid.downColors[0])
+                            amount("arrow.up", app.writtenBytes, BentoGrid.upColors[0])
+                        }
+                    }
+                }
+            }
+        }
         let others = disk.volumes.filter { !$0.isRoot }
         if !others.isEmpty {
             tile(title: others.count == 1 ? String(localized: "Other volume") : String(localized: "Other volumes")) {
@@ -287,32 +291,90 @@ struct BentoDetail: View {
                 }
             }
         }
-        history()
-        details([Detail(String(localized: "Read since boot"), formatter.storage(disk.totalReadBytes)),
-                 Detail(String(localized: "Written since boot"), formatter.storage(disk.totalWriteBytes))])
+        history(String(localized: "Reading and writing"))
     }
 
-    /// Used and free the way the card counts them: what is available is free.
-    private func space(_ disk: DiskSnapshot) -> [Stat] {
-        var items: [Stat] = []
-        if let root = disk.rootVolume, root.totalBytes > 0 {
-            let used = root.totalBytes > root.availableBytes ? root.totalBytes - root.availableBytes : 0
-            items.append(Stat(formatter.storage(used), String(localized: "Used"),
-                              fraction: Double(used) / Double(root.totalBytes)))
-            items.append(Stat(formatter.storage(root.availableBytes), String(localized: "Free")))
+    /// Used and free as the two ends of one bar, counted the way the card counts them:
+    /// what is available is free.
+    private func space(_ root: VolumeInfo) -> some View {
+        let used = root.totalBytes > root.availableBytes ? root.totalBytes - root.availableBytes : 0
+        return VStack(spacing: Design.Space.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(formatter.storage(used)) used")
+                    .font(.system(size: 17, weight: .bold).monospacedDigit())
+                    .foregroundStyle(gradient(palette))
+                Spacer(minLength: Design.Space.s)
+                Text("\(formatter.storage(root.availableBytes)) free")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Design.Palette.secondaryText)
+            }
+            .lineLimit(1)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Design.Palette.track)
+                    Capsule().fill(gradient(palette))
+                        .frame(width: geometry.size.width * Double(used) / Double(root.totalBytes))
+                }
+            }
+            .frame(height: 6)
         }
-        if let thermal = engine.thermal.value, let celsius = Self.hottest(thermal, .storage) {
-            items.append(temperature(celsius, String(localized: "Temperature")))
-        }
-        return items
+        .accessibilityElement(children: .combine)
     }
 
-    /// The charge and how long it will last, the battery's condition, what it is
-    /// drawing, the other devices' batteries, and the small print about the pack.
+    /// What is being read and written this moment, small: it matters less than who has
+    /// been doing it. Blue read, red written, as on the card.
+    private func rates(_ disk: DiskSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: Design.Space.s) {
+            rate("arrow.down", String(localized: "Read"), disk.readBytesPerSecond, BentoGrid.downColors)
+            rate("arrow.up", String(localized: "Write"), disk.writeBytesPerSecond, BentoGrid.upColors)
+        }
+        .padding(.horizontal, Design.Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 68)
+        .background(surface)
+    }
+
+    private func rate(_ symbol: String, _ name: String, _ bytesPerSecond: Double, _ colors: [Color]) -> some View {
+        HStack(spacing: Design.Space.s) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(gradient(colors))
+            Text(name)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Design.Palette.secondaryText)
+            Spacer(minLength: Design.Space.s)
+            Text(formatter.diskRate(bytesPerSecond))
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .foregroundStyle(gradient(colors))
+                .contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func amount(_ symbol: String, _ bytes: UInt64, _ color: Color) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 8, weight: .bold))
+            Text(formatter.storage(bytes))
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+        }
+        .foregroundStyle(color)
+        .frame(width: 66, alignment: .trailing)
+        .opacity(bytes > 0 ? 1 : 0.35)
+    }
+
+    /// The charge and how long it will last, the battery's condition, where the power
+    /// is going this moment, the other devices' batteries, and how the charge has gone.
     @ViewBuilder
     private func battery(_ power: PowerSnapshot) -> some View {
         stats(charge(power))
-        stats(powerStats(power))
+        stats(wear(power))
+        if power.hasBattery {
+            tile(title: String(localized: "Power right now")) {
+                PowerFlow(power: power, formatter: formatter, colors: palette)
+            }
+        }
         if !power.accessories.isEmpty {
             tile(title: String(localized: "Devices")) {
                 VStack(spacing: Design.Space.s) {
@@ -320,7 +382,7 @@ struct BentoDetail: View {
                 }
             }
         }
-        history(available: power.hasBattery && power.percentage != nil)
+        history(String(localized: "Charge"), available: power.hasBattery && power.percentage != nil)
         details(powerDetails(power))
     }
 
@@ -328,14 +390,13 @@ struct BentoDetail: View {
         guard power.hasBattery else { return [] }
         var items: [Stat] = []
         if let percentage = power.percentage {
-            items.append(Stat(formatter.percentValue(percentage), String(localized: "Charge"), fraction: percentage / 100))
+            items.append(Stat(formatter.percentValue(percentage), String(localized: "Charge"),
+                              graphic: .battery(fraction: percentage / 100, isCharging: power.isCharging)))
         }
         if power.isCharging, let time = power.timeToFull {
             items.append(Stat(formatter.duration(time), String(localized: "Until full")))
         } else if !power.isPluggedIn, let time = power.timeToEmpty {
             items.append(Stat(formatter.duration(time), String(localized: "Remaining")))
-        } else if power.isFullyCharged {
-            items.append(Stat(String(localized: "Charged"), String(localized: "Power"), size: 17))
         }
         if let health = power.healthPercent {
             items.append(Stat(formatter.percentValue(health), String(localized: "Health"), fraction: health / 100))
@@ -343,14 +404,11 @@ struct BentoDetail: View {
         return items
     }
 
-    private func powerStats(_ power: PowerSnapshot) -> [Stat] {
+    private func wear(_ power: PowerSnapshot) -> [Stat] {
         guard power.hasBattery else { return [] }
         var items: [Stat] = []
         if let cycles = power.cycleCount {
             items.append(Stat(formatter.count(cycles), String(localized: "Cycles")))
-        }
-        if let watts = power.batteryWatts, abs(watts) >= 0.1 {
-            items.append(Stat(formatter.watts(abs(watts)), power.isCharging ? String(localized: "Charging at") : String(localized: "Drawing")))
         }
         if let celsius = power.temperatureCelsius
             ?? engine.thermal.value.flatMap({ Self.hottest($0, .battery) }) {
@@ -359,19 +417,15 @@ struct BentoDetail: View {
         return items
     }
 
+    /// Only what is out of the ordinary: a battery that wants service, a mode that
+    /// changes how the Mac behaves.
     private func powerDetails(_ power: PowerSnapshot) -> [Detail] {
         var rows: [Detail] = []
         if power.hasBattery, let condition = power.condition {
             rows.append(Detail(String(localized: "Condition"), condition))
         }
-        if power.hasBattery, let full = power.maxCapacitymAh, let design = power.designCapacitymAh, design > 0 {
-            rows.append(Detail(String(localized: "Capacity"),
-                               String(localized: "\("\(formatter.count(full)) mAh") of \("\(formatter.count(design)) mAh")")))
-        }
-        if let watts = power.adapterWatts {
+        if !power.hasBattery, let watts = power.adapterWatts {
             rows.append(Detail(String(localized: "Adapter"), "\(formatter.count(watts)) W"))
-        } else if power.isPluggedIn, let name = power.adapterName {
-            rows.append(Detail(String(localized: "Adapter"), name))
         }
         if power.isLowPowerMode {
             rows.append(Detail(String(localized: "Low Power Mode"), String(localized: "On")))
@@ -382,8 +436,9 @@ struct BentoDetail: View {
         return rows
     }
 
-    /// The rates now, the link itself, how the day has gone, and the names and
-    /// addresses, which are the rows people come here to copy.
+    /// The rates now, how good the connection to the router is, which apps are using it,
+    /// how it has gone, and the names and addresses, which are the rows people come
+    /// here to copy.
     @ViewBuilder
     private func network(_ network: NetworkSnapshot) -> some View {
         // In the card's colours for the two directions: blue coming in, red going out.
@@ -392,32 +447,43 @@ struct BentoDetail: View {
                Stat(formatter.networkRate(network.uploadBytesPerSecond), String(localized: "Upload"),
                     colors: BentoGrid.upColors)])
         stats(link(network.wifi))
-        history()
+        if !Capabilities.isSandboxed {
+            tile(title: String(localized: "Using the network now")) { NetworkApps(formatter: formatter) }
+        }
+        history(String(localized: "Download and upload"))
         details(addresses(network))
     }
 
+    /// The connection to the router in terms that say whether it is any good: the
+    /// signal as a word and a fan of arcs, the speed the two have agreed, and the band.
     private func link(_ wifi: WiFiInfo?) -> [Stat] {
         guard let wifi else { return [] }
         var link: [Stat] = []
-        if let rssi = wifi.rssi {
-            link.append(Stat("\(rssi) dBm", String(localized: "Signal"), fraction: wifi.signalQuality))
+        if let rssi = wifi.rssi, let quality = wifi.signalQuality {
+            link.append(Stat(SignalArcs.word(rssi: rssi), String(localized: "Signal · \(rssi) dBm"),
+                             size: 14, graphic: .signal(quality: quality)))
         }
         if let rate = wifi.transmitRateMbps {
-            link.append(Stat("\(formatter.fixed(rate, decimals: 0)) Mbps", String(localized: "Link rate")))
+            link.append(Stat("\(formatter.fixed(rate, decimals: 0)) Mbps", String(localized: "Speed to router")))
         }
-        if let channel = wifi.channel {
-            link.append(Stat("\(channel)", wifi.band.map { String(localized: "Channel · \($0)") } ?? String(localized: "Channel")))
+        if let band = wifi.band {
+            link.append(Stat(band, Self.bandCaption(band)))
         }
         return link
+    }
+
+    /// What the band means for the connection: the higher ones are faster and reach
+    /// less far.
+    private static func bandCaption(_ band: String) -> String {
+        if band.hasPrefix("2") { return String(localized: "Slower, reaches far") }
+        if band.hasPrefix("6") { return String(localized: "Fastest band") }
+        return String(localized: "Fast band")
     }
 
     private func addresses(_ network: NetworkSnapshot) -> [Detail] {
         var rows: [Detail] = []
         if let name = network.wifi?.ssid, !name.isEmpty {
             rows.append(Detail(String(localized: "Network"), name))
-        }
-        if let security = network.wifi?.security, !security.isEmpty {
-            rows.append(Detail(String(localized: "Security"), security))
         }
         if let local = network.localIPv4 {
             rows.append(Detail(String(localized: "Local IP"), local))
@@ -447,11 +513,11 @@ struct BentoDetail: View {
             }
             .frame(maxWidth: .infinity)
         }
-        // Fans are read out with where they sit between idle and flat out: a stopped fan
-        // is normal on a Mac that is not working hard, and "0 RPM" says so.
-        stats(thermal.fans.map {
-            Stat(formatter.rpm($0.currentRPM), $0.name, fraction: $0.loadFraction,
-                 colors: BentoGrid.fanColors)
+        // Each fan as the panel reads it, a share of its top speed, over what that
+        // speed is.
+        stats(thermal.fans.map { fan in
+            Stat(fan.currentRPM < 1 ? String(localized: "Off") : formatter.percent(fan.speedFraction),
+                 formatter.rpm(fan.currentRPM), colors: BentoGrid.fanColors)
         })
         let sensors = sensors(thermal)
         if !sensors.isEmpty {
@@ -464,7 +530,7 @@ struct BentoDetail: View {
         if let reason = thermal.sensorsUnavailableReason {
             tile { UnavailableNote(.unsupported(reason)).frame(maxWidth: .infinity, alignment: .leading) }
         }
-        history(available: thermal.cpuCelsius != nil)
+        history(String(localized: "CPU temperature"), available: thermal.cpuCelsius != nil)
     }
 
     /// The hottest sensor of each kind, in the order the parts are met in the panel.
@@ -541,7 +607,6 @@ struct BentoDetail: View {
         if !system.computerName.isEmpty {
             rows.append(Detail(String(localized: "Computer name"), system.computerName))
         }
-        rows.append(Detail(String(localized: "Host name"), system.hostName))
         rows.append(Detail(String(localized: "Uptime"), formatter.uptime(system.uptime)))
         return rows.filter { !$0.value.isEmpty }
     }
@@ -594,23 +659,31 @@ struct BentoDetail: View {
         var fraction: Double?
         var colors: [Color]?
         var size: CGFloat
-        /// A temperature, drawn with a thermometer beside the value.
-        var celsius: Double?
+        var graphic: Graphic?
 
         init(_ value: String, _ caption: String, fraction: Double? = nil,
-             colors: [Color]? = nil, size: CGFloat = 20, celsius: Double? = nil) {
+             colors: [Color]? = nil, size: CGFloat = 20, graphic: Graphic? = nil) {
             self.value = value
             self.caption = caption
             self.fraction = fraction
             self.colors = colors
             self.size = size
-            self.celsius = celsius
+            self.graphic = graphic
         }
+    }
+
+    /// The drawing a reading comes with, where a drawing says it better than a bar: a
+    /// temperature beside its thermometer, the Wi-Fi signal under its arcs, the charge
+    /// over a battery.
+    private enum Graphic {
+        case thermometer(celsius: Double)
+        case signal(quality: Double)
+        case battery(fraction: Double, isCharging: Bool)
     }
 
     /// A temperature as a thermometer and its reading, red as the card's thermometer is.
     private func temperature(_ celsius: Double, _ caption: String) -> Stat {
-        Stat(formatter.temperature(celsius), caption, colors: Self.heat, celsius: celsius)
+        Stat(formatter.temperature(celsius), caption, colors: Self.heat, graphic: .thermometer(celsius: celsius))
     }
 
     /// Readings as tiles, three across, or two across for two or four of them.
@@ -632,7 +705,7 @@ struct BentoDetail: View {
     private func statTile(_ stat: Stat) -> some View {
         let colors = stat.colors ?? palette
         return HStack(spacing: Design.Space.m) {
-            if let celsius = stat.celsius {
+            if case .thermometer(let celsius) = stat.graphic {
                 // The card's scale: 30°C empty, 100°C full.
                 ThermometerGraphic(fraction: min(max((celsius - 30) / 70, 0), 1),
                                    colors: colors, scale: 0.5)
@@ -650,13 +723,19 @@ struct BentoDetail: View {
 
     private func reading(_ stat: Stat, colors: [Color]) -> some View {
         VStack(spacing: Design.Space.xs) {
+            if case .signal(let quality) = stat.graphic {
+                SignalArcs(quality: quality, colors: colors).frame(width: 36, height: 22)
+            }
             Text(stat.value)
                 .font(.system(size: stat.size, weight: .bold).monospacedDigit())
                 .foregroundStyle(gradient(colors))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
-            if let fraction = stat.fraction {
+            if case .battery(let fraction, let isCharging) = stat.graphic {
+                BatteryGraphic(fraction: fraction, isCharging: isCharging, charge: colors[0], scale: 0.32)
+                    .frame(width: 28, height: 13)
+            } else if let fraction = stat.fraction {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Design.Palette.track)
                     Capsule().fill(gradient(colors))
@@ -719,13 +798,14 @@ struct BentoDetail: View {
         RoundedRectangle(cornerRadius: Design.Radius.tile, style: .continuous).fill(BentoGrid.surface)
     }
 
-    /// The module's history in its own colour, where it has one. Where it has two
-    /// directions, in theirs, as on the card: blue for what comes in, red for what goes out.
+    /// The module's history in its own colour, under what it is a history of. Where it
+    /// has two directions, in theirs, as on the card: blue for what comes in, red for
+    /// what goes out.
     @ViewBuilder
-    private func history(available: Bool = true) -> some View {
+    private func history(_ title: String, available: Bool = true) -> some View {
         if available, let series = module.historySeries {
             let tint = series.secondary == nil ? palette[0] : BentoGrid.downColors[0]
-            tile {
+            tile(title: title) {
                 HistoryChart(series,
                              history: engine.history,
                              day: engine.dayHistory,
@@ -735,6 +815,42 @@ struct BentoDetail: View {
                              range: $historyRange)
             }
         }
+    }
+
+    /// One line of a stacked reading: what it is, how far along its bar, and the figure.
+    private func meter(_ name: String, _ value: String, fraction: Double, colors: [Color]) -> some View {
+        HStack(spacing: Design.Space.m) {
+            Text(name)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Design.Palette.secondaryText)
+                .frame(width: 62, alignment: .leading)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Design.Palette.track)
+                    Capsule().fill(gradient(colors))
+                        .frame(width: geometry.size.width * min(max(fraction, 0), 1))
+                }
+            }
+            .frame(height: 5)
+            Text(value)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Design.Palette.primaryText)
+                .frame(width: 102, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(height: 18)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A sentence under a tile, for the figure that needs one.
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(Design.Palette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Design.Space.xs)
     }
 
     /// A spinner while the module waits for its first reading, the reason when it has none.
@@ -753,67 +869,15 @@ struct BentoDetail: View {
         }
     }
 
-    /// "App 13 GB, Wired 4.0 GB…" as one bar across all of memory, the way Activity
-    /// Monitor splits it, in steps of the card's colour. Cached files are the palest:
-    /// macOS hands them back the moment anything asks, which is why the card counts them
-    /// as free.
-    private func composition(_ memory: MemorySnapshot) -> some View {
-        let color = palette[0]
-        let parts: [(name: String, bytes: UInt64, shade: Double)] = [
-            (String(localized: "App"), memory.appBytes, 1), (String(localized: "Wired"), memory.wiredBytes, 0.7),
-            (String(localized: "Compressed"), memory.compressedBytes, 0.45), (String(localized: "Cached"), memory.cachedBytes, 0.22),
-        ]
-        let total = Double(max(memory.totalBytes, 1))
-        return VStack(spacing: Design.Space.m) {
-            GeometryReader { geometry in
-                HStack(spacing: 2) {
-                    ForEach(parts, id: \.name) { part in
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(color.opacity(part.shade))
-                            .frame(width: max(0, geometry.size.width * Double(part.bytes) / total - 2))
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .frame(height: 14)
-            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Design.Palette.track))
-            Grid(horizontalSpacing: Design.Space.xl, verticalSpacing: Design.Space.xs) {
-                ForEach([0, 2], id: \.self) { start in
-                    GridRow {
-                        ForEach(parts[start..<start + 2], id: \.name) { part in
-                            HStack(spacing: Design.Space.s) {
-                                Circle().fill(color.opacity(part.shade)).frame(width: 7, height: 7)
-                                Text(part.name)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(Design.Palette.secondaryText)
-                                Spacer(minLength: Design.Space.s)
-                                Text(formatter.memory(part.bytes))
-                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(Design.Palette.primaryText)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private func processRows(_ rows: [(ProcessRow, String)]) -> some View {
         VStack(spacing: 3) {
             ForEach(rows, id: \.0.pid) { process, value in
-                HStack(spacing: Design.Space.s) {
-                    ProcessIcon(process: process, size: 14)
-                    Text(process.name)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Design.Palette.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: Design.Space.s)
+                DetailProcessRow(process: process) {
                     Text(value)
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Design.Palette.secondaryText)
+                        .frame(minWidth: 48, alignment: .trailing)
                 }
-                .frame(height: 16)
             }
         }
     }

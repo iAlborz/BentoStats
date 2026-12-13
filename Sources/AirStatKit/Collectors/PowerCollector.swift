@@ -275,6 +275,15 @@ public final class PowerCollector: MetricSource {
             if celsius > -40, celsius < 100 { snapshot.temperatureCelsius = celsius }
         }
 
+        // What the adapter is delivering, in milliwatts. It is the input's own voltage
+        // times its current (20,278 mV x 1,641 mA against 33,287 here), so a
+        // measurement, which the SystemLoad beside it is not: see below.
+        if snapshot.isPluggedIn,
+           let milliwatts = (dictionary("PowerTelemetryData")?["SystemPowerIn"] as? NSNumber)?.doubleValue,
+           milliwatts >= 0 {
+            snapshot.adapterInWatts = milliwatts / 1000
+        }
+
         // systemWatts stays nil. AppleSmartBattery's PowerTelemetryData block does carry
         // a SystemLoad key in milliwatts that looks like the answer — it tracks load
         // (3.2 W idle against 21 W under an all-core spin) and its siblings balance,

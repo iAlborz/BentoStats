@@ -26,6 +26,11 @@ public struct SampleRing: Sendable, Equatable {
 
     public mutating func append(_ value: Double) { append(Float(value)) }
 
+    /// Where the oldest sample sits in storage. A sample keeps its place there for as
+    /// long as it is in the ring, so anything cut at fixed places in storage, as a
+    /// chart's columns are, holds still while newer samples arrive.
+    public var oldestIndex: Int { count == capacity ? head : 0 }
+
     /// Oldest-to-newest ordered samples. Allocates; call once per render, not per point.
     public var values: [Float] {
         guard count > 0 else { return [] }

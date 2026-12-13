@@ -423,6 +423,9 @@ public struct PowerSnapshot: Sendable, Equatable {
     public var systemWatts: Double?
     /// True when macOS is holding the charge at ~80% for battery longevity.
     public var isOptimizedChargingPaused: Bool
+    /// What is coming in from the power adapter, measured at the Mac's input. Nil on
+    /// battery, and where the Mac does not report it.
+    public var adapterInWatts: Double?
     /// Batteries in things attached to the Mac: earbuds, a mouse, a keyboard.
     /// Bluetooth keyboards, mice and trackpads that report a charge, read once a minute.
     public var accessories: [AccessoryBattery] = []
