@@ -100,6 +100,13 @@ struct MacBookView: View {
         var gpu: CGRect
         var cpuThermometer: CGRect
         var gpuThermometer: CGRect
+        /// The GPU's memory, a line under the chip: clear of the outline the chip takes
+        /// when it is open, and short of the thermometer's reading beside it.
+        var gpuMemory: CGRect {
+            CGRect(x: gpu.minX + 6, y: gpu.maxY + Self.gpuMemoryGap, width: gpu.width - 12, height: Self.gpuMemoryHeight)
+        }
+        static let gpuMemoryGap: CGFloat = 5
+        static let gpuMemoryHeight: CGFloat = 12
         var memory: CGRect
         var ssd: CGRect
         var wifi: CGRect
@@ -238,7 +245,10 @@ struct MacBookView: View {
             let cpu = CGRect(x: 62, y: 48, width: 156, height: 156)
             let gpuWidth: CGFloat = 252
             let gpuHeight = gpuWidth * gpuNative.height / gpuNative.width
-            let gpu = CGRect(x: 234, y: cpu.midY - gpuHeight / 2, width: gpuWidth, height: gpuHeight)
+            // The chip with its memory under it, centred on the CPU: the chip alone would
+            // put the memory's line on the traces along the board's foot.
+            let gpu = CGRect(x: 234, y: cpu.midY - (gpuHeight + gpuMemoryGap + gpuMemoryHeight) / 2,
+                             width: gpuWidth, height: gpuHeight)
             return Geometry(size: CGSize(width: machineWidth, height: 404), fans: 0, boardBottom: 226,
                             cpu: cpu, gpu: gpu,
                             cpuThermometer: CGRect(x: 28, y: cpu.midY - 54, width: 26, height: 108),
@@ -532,11 +542,31 @@ struct MacBookView: View {
                          reading: device?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
                 .shadow(color: Tone.dropShadow, radius: 3, y: 1)
                 .opensDetail(.gpu, layout: layout), geometry.gpu)
+            if let used = device?.vramUsedBytes, let total = device?.vramTotalBytes, total > 0 {
+                place(gpuMemory(used: used, total: total).opensDetail(.gpu, layout: layout, outline: nil),
+                      geometry.gpuMemory)
+            }
             place(thermometer(thermal?.cpuCelsius).opensDetail(.cpu, layout: layout, outline: nil),
                   geometry.cpuThermometer)
             place(thermometer(thermal?.gpuCelsius).opensDetail(.gpu, layout: layout, outline: nil),
                   geometry.gpuThermometer)
         }
+    }
+
+    /// What the GPU holds of the Mac's memory, as the card's meter under the chip: how
+    /// far along what macOS will let it have, and how much that is.
+    private func gpuMemory(used: UInt64, total: UInt64) -> some View {
+        HStack(spacing: 5) {
+            caption(String(localized: "Memory"))
+            TickMeter(fraction: Double(used) / Double(total), colors: palette(.gpu))
+                .frame(height: 6)
+            Text(formatter.memory(used))
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Design.Palette.secondaryText)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+        }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

@@ -2411,7 +2411,7 @@ private struct GPUMeters: View {
 
 /// A level drawn as a row of thin vertical ticks: the lit ones in the gradient, the rest
 /// a pale wash of it.
-private struct TickMeter: View {
+struct TickMeter: View {
     let fraction: Double
     let colors: [Color]
 
