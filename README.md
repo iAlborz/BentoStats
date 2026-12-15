@@ -22,13 +22,29 @@ accounts, no analytics, no tracking. It speaks English and 14 more languages.
 - **GPU:** its cores lighting up as the load rises, and how much memory it is using
 - **Memory:** free memory on a memory module, memory pressure, and the apps using the most
 - **Network and SSD:** download, upload, read and write speeds, with their history
-- **Battery:** charge and time remaining
+- **Battery:** charge, time remaining, and the watts moving between the adapter, the battery and the Mac
 - **Temperatures and fans:** the CPU, GPU and every other sensor, and how fast each fan is spinning
 - **System:** uptime and exactly which Mac you have
 
-Click any card for its top processes, a 24-hour chart and the rest of the details.
-
 <img src="docs/screenshots/macbook.png" alt="MacBook mode: readings placed on a drawing of the inside of a MacBook, with both fans" width="100%">
+
+MacBook mode draws the Mac you have: two fans, one, or none.
+
+## Click for the details
+
+Click any card, or any part in MacBook mode, and its details open beside the panel and stay
+open until you close them. They show what you can act on:
+
+- **The apps responsible:** the ones using the most CPU, memory or GPU, with a **Quit** button on each, and **Force Quit** if an app won't go
+- **On the network now:** which apps are downloading and uploading, and how fast
+- **On the disk:** which apps read and wrote the most over the last hour
+- **The power:** how many watts are coming from the adapter, going into the battery and reaching the Mac
+- **Wi-Fi:** the signal in a word, the speed your Mac and router have agreed, and the band
+- **How it has been:** a chart of the last hour or the last day
+
+<img src="docs/screenshots/details.png" alt="The battery's details open beside MacBook mode: charge, health, cycles, temperature and the power flowing from the adapter to the battery and the Mac" width="100%">
+
+<img src="docs/screenshots/apps.png" alt="The Wi-Fi, SSD and CPU details: the apps using the network now, the apps that used the disk most over the last hour, and the top processes" width="100%">
 
 ## Make it yours
 
@@ -63,12 +79,15 @@ General. Version 1.0 predates this, so from 1.0, download the latest release onc
 
 Bento Stats is also on the [Mac App Store](https://apps.apple.com/app/id6825569812), but
 macOS does not let App Store apps read temperature sensors or fan speeds, so that version
-shows the Mac's thermal state (normal, elevated, high or critical) in their place.
+shows the Mac's thermal state (normal, elevated, high or critical) in their place. It does
+not let them quit other apps or ask which apps are on the network either.
 
 | | This download | Mac App Store |
 |---|:---:|:---:|
 | CPU, GPU, memory, network, SSD, battery | ✓ | ✓ |
 | Temperatures and fan speeds | ✓ | Thermal state only |
+| Quit an app from a list | ✓ | |
+| Which apps are using the network | ✓ | |
 | Updates | One click, in the app | Automatic, from the App Store |
 
 ## Privacy

@@ -26,6 +26,9 @@ struct BentoDetail: View {
     var close: (() -> Void)? = nil
     /// Closes the panel, once something the detail opened has taken over.
     var dismiss: (() -> Void)? = nil
+    /// For a picture: the apps to list as using the network, in place of reading them
+    /// from this Mac, as the engine's fixture stands in for its readings.
+    var networkApps: [NetworkAppMonitor.Usage]? = nil
 
     static let inset: CGFloat = 12
     private static let gap: CGFloat = 10
@@ -448,7 +451,13 @@ struct BentoDetail: View {
                     colors: BentoGrid.upColors)])
         stats(link(network.wifi))
         if !Capabilities.isSandboxed {
-            tile(title: String(localized: "Using the network now")) { NetworkApps(formatter: formatter) }
+            tile(title: String(localized: "Using the network now")) {
+                if let networkApps {
+                    NetworkAppRows(apps: networkApps, formatter: formatter)
+                } else {
+                    NetworkApps(formatter: formatter)
+                }
+            }
         }
         history(String(localized: "Download and upload"))
         details(addresses(network))
